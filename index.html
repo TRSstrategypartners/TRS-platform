@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TRS Command Center</title>
+<style>
+:root{
+  --ink:#05070d; --panel:#0e1220; --panel2:#141a2b;
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.16);
+  --fg:#eef1f8; --dim:#8b93ab; --dim2:#5f6780;
+  --blue:#5b8cff; --violet:#a855f7; --hot:#ff3d71;
+  --good:#2ee6a8; --warn:#ffb020; --bad:#ff4d5e;
+  --grad:linear-gradient(115deg,#5b8cff,#a855f7 48%,#ff3d71);
+  --r:14px;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--ink);color:var(--fg);min-height:100vh;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased
+}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(45% 40% at 10% 0%,rgba(91,140,255,.16),transparent 62%),
+    radial-gradient(40% 36% at 92% 4%,rgba(168,85,247,.13),transparent 64%),
+    radial-gradient(50% 42% at 50% 104%,rgba(255,61,113,.09),transparent 66%)}
+.wrap{position:relative;z-index:1}
+
+/* ---------- SIGN IN ---------- */
+.gate{min-height:100vh;display:grid;place-items:center;padding:24px}
+.gatebox{width:100%;max-width:390px}
+.logo{display:flex;align-items:center;gap:11px;margin-bottom:30px;justify-content:center}
+.logo .d{width:38px;height:38px;border-radius:11px;background:var(--grad);
+  display:grid;place-items:center;font-weight:800;font-size:12.5px;color:#fff;
+  box-shadow:0 8px 26px rgba(91,140,255,.4)}
+.logo b{font-size:15px;letter-spacing:.18em;display:block}
+.logo span{font-size:9.5px;letter-spacing:.24em;color:var(--dim2);display:block;margin-top:2px}
+.card{background:linear-gradient(170deg,var(--panel2),var(--panel));
+  border:1px solid var(--line);border-radius:18px;padding:26px;
+  box-shadow:0 30px 70px -30px rgba(0,0,0,.9)}
+.card h1{font-size:20px;margin:0 0 6px;letter-spacing:-.01em}
+.card .p{font-size:13px;color:var(--dim);margin:0 0 20px;line-height:1.55}
+label{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim2);font-weight:800;margin-bottom:6px}
+input{width:100%;background:#070a12;border:1px solid var(--line2);color:var(--fg);
+  border-radius:9px;padding:11px 13px;font:inherit;font-size:14px;margin-bottom:14px;outline:none;transition:.16s}
+input:focus{border-color:rgba(91,140,255,.7);box-shadow:0 0 0 3px rgba(91,140,255,.14)}
+button{font:inherit;cursor:pointer}
+.btn{width:100%;border:none;border-radius:9px;padding:12px;font-weight:700;font-size:13.5px;
+  letter-spacing:.04em;background:var(--grad);color:#fff;transition:.18s;
+  box-shadow:0 10px 26px -12px rgba(91,140,255,.8)}
+.btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none;filter:none}
+.msg{font-size:12.5px;border-radius:9px;padding:10px 12px;margin-top:14px;line-height:1.5;display:none}
+.msg.on{display:block}
+.msg.err{background:rgba(255,77,94,.12);color:#ff8f99;box-shadow:inset 0 0 0 1px rgba(255,77,94,.28)}
+.msg.ok{background:rgba(46,230,168,.1);color:var(--good);box-shadow:inset 0 0 0 1px rgba(46,230,168,.26)}
+.msg.info{background:rgba(91,140,255,.1);color:#a8c0ff;box-shadow:inset 0 0 0 1px rgba(91,140,255,.26)}
+
+/* ---------- APP ---------- */
+.app{display:none}
+.app.on{display:block}
+header{position:sticky;top:0;z-index:40;background:rgba(5,7,13,.82);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--line)}
+.bar{max-width:1180px;margin:0 auto;padding:11px 20px;display:flex;align-items:center;gap:16px}
+.bar .logo{margin:0;flex:0 0 auto}
+.bar .logo .d{width:29px;height:29px;font-size:10px;border-radius:9px}
+.bar .logo b{font-size:12.5px}
+nav{display:flex;gap:2px;flex:1;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{background:none;border:none;color:var(--dim);font-size:12.5px;font-weight:600;
+  padding:8px 12px;border-radius:99px;white-space:nowrap;transition:.16s}
+nav button:hover{color:var(--fg);background:rgba(255,255,255,.05)}
+nav button.on{color:#fff;background:rgba(91,140,255,.17);box-shadow:inset 0 0 0 1px rgba(91,140,255,.34)}
+.who{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.who .av{width:29px;height:29px;border-radius:99px;background:var(--grad);
+  display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff}
+.who .nm{font-size:12px;color:var(--dim);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.out{background:none;border:1px solid var(--line2);color:var(--dim);font-size:11px;
+  padding:6px 10px;border-radius:7px;transition:.16s}
+.out:hover{color:#ff8f99;border-color:rgba(255,77,94,.5);background:rgba(255,77,94,.1)}
+
+main{max-width:1180px;margin:0 auto;padding:26px 20px 80px}
+.page{display:none}
+.page.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.phead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;
+  margin-bottom:18px;flex-wrap:wrap}
+.phead h2{font-size:23px;margin:0;letter-spacing:-.02em}
+.phead .s{font-size:12.5px;color:var(--dim2);margin-top:4px}
+.acts{display:flex;gap:8px;align-items:center}
+.ghost{background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--fg);
+  font-size:12px;font-weight:600;padding:8px 13px;border-radius:8px;transition:.16s}
+.ghost:hover{background:rgba(91,140,255,.16);border-color:rgba(91,140,255,.45)}
+.stamp{font-size:11px;color:var(--dim2)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:11px;margin-bottom:20px}
+.kpi{border:1px solid var(--line);border-radius:13px;padding:15px 16px;position:relative;overflow:hidden;
+  background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.01))}
+.kpi::after{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--grad);opacity:.6}
+.kpi .v{font-size:29px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.kpi .k{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim2);
+  margin-top:8px;font-weight:800}
+.kpi .n{font-size:11px;color:var(--dim);margin-top:4px}
+.kpi.zero .v{color:var(--dim2)}
+
+.sec{margin-bottom:26px}
+.sec h3{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg);
+  margin:0 0 11px;font-weight:800;display:flex;align-items:center;gap:9px}
+.sec h3::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--grad)}
+
+.dirs{display:grid;grid-template-columns:repeat(auto-fit,minmax(238px,1fr));gap:11px}
+.dir{border:1px solid var(--line);border-radius:13px;padding:15px 16px;
+  background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.01))}
+.dir .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:9px}
+.dir .nm{font-size:14px;font-weight:700;letter-spacing:-.01em}
+.dir .rl{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim2);
+  font-weight:800;margin-top:3px}
+.pill{font-size:9px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;
+  padding:4px 8px;border-radius:6px;flex:0 0 auto;white-space:nowrap}
+.p-ob{background:rgba(91,140,255,.14);color:#a8c0ff}
+.p-as{background:rgba(255,176,32,.14);color:var(--warn)}
+.p-op{background:rgba(46,230,168,.14);color:var(--good)}
+.p-re{background:rgba(255,77,94,.14);color:#ff8f99}
+.p-of{background:rgba(255,255,255,.06);color:var(--dim2)}
+.dir .meta{font-size:11.5px;color:var(--dim2);line-height:1.6}
+.dir .meta b{color:var(--dim);font-weight:600}
+
+.rows{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:rgba(255,255,255,.016)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 15px;
+  border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
+.row:last-child{border-bottom:none}
+.row .t{flex:1;min-width:0}
+.row .t small{display:block;color:var(--dim2);font-size:11px;margin-top:2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .r{font-size:11.5px;color:var(--dim2);flex:0 0 auto;text-align:right}
+.tag{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;
+  padding:4px 8px;border-radius:6px;flex:0 0 auto}
+.tg{background:rgba(46,230,168,.12);color:var(--good)}
+.tw{background:rgba(255,176,32,.12);color:var(--warn)}
+.tb{background:rgba(255,77,94,.12);color:#ff8f99}
+.td{background:rgba(255,255,255,.06);color:var(--dim2)}
+.tn{background:rgba(91,140,255,.13);color:#a8c0ff}
+
+.empty{padding:34px 22px;text-align:center}
+.empty .ic{width:44px;height:44px;border-radius:13px;margin:0 auto 13px;display:grid;place-items:center;
+  background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px var(--line2);font-size:19px;color:var(--dim2)}
+.empty h4{margin:0 0 6px;font-size:14.5px}
+.empty p{margin:0 auto;font-size:12.5px;color:var(--dim);line-height:1.6;max-width:430px}
+.empty code{background:#070a12;border:1px solid var(--line2);border-radius:5px;
+  padding:2px 6px;font-size:11.5px;color:#a8c0ff}
+
+.setup{background:rgba(91,140,255,.07);border:1px solid rgba(91,140,255,.3);
+  border-radius:13px;padding:16px 18px;margin-bottom:20px}
+.setup h4{margin:0 0 7px;font-size:13.5px;color:#a8c0ff;display:flex;align-items:center;gap:8px}
+.setup p{margin:0 0 11px;font-size:12.5px;color:var(--dim);line-height:1.6}
+.setup pre{background:#070a12;border:1px solid var(--line2);border-radius:8px;
+  padding:11px 13px;font-size:11.5px;color:#c9d4f0;overflow-x:auto;margin:0 0 10px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.setup .cp{background:rgba(255,255,255,.07);border:1px solid var(--line2);color:var(--fg);
+  font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;
+  padding:6px 10px;border-radius:6px}
+.setup .cp.ok{background:rgba(46,230,168,.2);color:var(--good);border-color:rgba(46,230,168,.45)}
+
+.spin{width:15px;height:15px;border:2px solid rgba(255,255,255,.2);
+  border-top-color:#fff;border-radius:99px;animation:sp .7s linear infinite;display:inline-block;
+  vertical-align:-2px;margin-right:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.loading{text-align:center;padding:44px;color:var(--dim2);font-size:13px}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim2);font-weight:800;padding:10px 14px;border-bottom:1px solid var(--line)}
+td{padding:11px 14px;border-bottom:1px solid rgba(255,255,255,.045)}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(255,255,255,.025)}
+
+@media(max-width:760px){
+  .bar{padding:9px 14px;gap:10px}
+  .who .nm{display:none}
+  nav button{padding:7px 10px;font-size:12px}
+  main{padding:18px 14px 60px}
+  .phead h2{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="wrap">
+
+<!-- ================= SIGN IN ================= -->
+<div class="gate" id="gate">
+  <div class="gatebox">
+    <div class="logo">
+      <div class="d">TRS</div>
+      <div><b>TRS OS</b><span>COMMAND CENTER</span></div>
+    </div>
+    <div class="card">
+      <h1>Sign in</h1>
+      <p class="p">Use the email and password of a user in your Supabase project.</p>
+      <form id="loginForm" autocomplete="on">
+        <label for="em">Email</label>
+        <input id="em" type="email" required autocomplete="username" placeholder="you@example.com">
+        <label for="pw">Password</label>
+        <input id="pw" type="password" required autocomplete="current-password" placeholder="••••••••">
+        <button class="btn" id="loginBtn" type="submit">Sign in</button>
+      </form>
+      <div class="msg" id="loginMsg"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div class="app" id="app">
+  <header>
+    <div class="bar">
+      <div class="logo">
+        <div class="d">TRS</div>
+        <div><b>TRS OS</b><span>COMMAND CENTER</span></div>
+      </div>
+      <nav id="nav">
+        <button class="on" data-p="overview">Overview</button>
+        <button data-p="directors">Directors</button>
+        <button data-p="leads">Leads</button>
+        <button data-p="approvals">Approvals</button>
+        <button data-p="activity">Activity</button>
+      </nav>
+      <div class="who">
+        <div class="av" id="av">?</div>
+        <div class="nm" id="nm"></div>
+        <button class="out" id="outBtn">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- OVERVIEW -->
+    <div class="page on" id="p-overview">
+      <div class="phead">
+        <div>
+          <h2>Command Center</h2>
+          <div class="s" id="ovSub">Reading your database…</div>
+        </div>
+        <div class="acts">
+          <span class="stamp" id="stamp"></span>
+          <button class="ghost" id="refreshBtn">Refresh</button>
+        </div>
+      </div>
+      <div id="setupBox"></div>
+      <div class="grid" id="kpis"></div>
+      <div class="sec">
+        <h3>Directors</h3>
+        <div class="dirs" id="dirMini"></div>
+      </div>
+      <div class="sec">
+        <h3>Needs your approval</h3>
+        <div class="rows" id="apprMini"></div>
+      </div>
+    </div>
+
+    <!-- DIRECTORS -->
+    <div class="page" id="p-directors">
+      <div class="phead">
+        <div><h2>Directors</h2><div class="s">Who is running, and how much freedom each one has</div></div>
+      </div>
+      <div class="dirs" id="dirFull"></div>
+    </div>
+
+    <!-- LEADS -->
+    <div class="page" id="p-leads">
+      <div class="phead">
+        <div><h2>Leads</h2><div class="s" id="leadSub"></div></div>
+      </div>
+      <div class="rows" id="leadRows"></div>
+    </div>
+
+    <!-- APPROVALS -->
+    <div class="page" id="p-approvals">
+      <div class="phead">
+        <div><h2>Approvals</h2><div class="s">Nothing leaves the building without one of these</div></div>
+      </div>
+      <div class="rows" id="apprRows"></div>
+    </div>
+
+    <!-- ACTIVITY -->
+    <div class="page" id="p-activity">
+      <div class="phead">
+        <div><h2>Activity</h2><div class="s">Every action a director attempted, and what happened</div></div>
+      </div>
+      <div class="rows" id="actRows"></div>
+    </div>
+  </main>
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   CONFIG — your Supabase project.
+   The publishable key is designed to be public: it only ever
+   lets someone do what row-level security allows. It is not a
+   secret and cannot read another tenant's data.
+   ============================================================ */
+var SUPABASE_URL = "https://bcdrcbtfjafygypegrwy.supabase.co";
+var SUPABASE_KEY = "sb_publishable_H_ZpM_d0gEm-QNNDOI9ZIQ_KqAyEMkS";
+
+var S = { token:null, user:null, data:{}, isOperator:false };
+
+/* ---------- tiny helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"']/g,function(m){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
+  });
+}
+function initials(email){
+  if(!email) return "?";
+  return email.slice(0,2).toUpperCase();
+}
+function money(n){
+  if(n==null) return "—";
+  return "$"+Number(n).toLocaleString("en-US",{maximumFractionDigits:0});
+}
+function ago(ts){
+  if(!ts) return "";
+  var d=new Date(ts), s=(Date.now()-d.getTime())/1000;
+  if(s<60) return "just now";
+  if(s<3600) return Math.floor(s/60)+"m ago";
+  if(s<86400) return Math.floor(s/3600)+"h ago";
+  return Math.floor(s/86400)+"d ago";
+}
+
+/* ---------- auth ---------- */
+function setMsg(el,text,kind){
+  el.textContent=text;
+  el.className="msg on "+(kind||"info");
+}
+function clearMsg(el){ el.className="msg"; el.textContent=""; }
+
+async function signIn(email,password){
+  var r = await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{
+    method:"POST",
+    headers:{ "apikey":SUPABASE_KEY, "Content-Type":"application/json" },
+    body:JSON.stringify({ email:email, password:password })
+  });
+  var j = await r.json().catch(function(){ return {}; });
+  if(!r.ok){
+    var m = j.error_description || j.msg || j.message || "Sign in failed.";
+    if(/invalid/i.test(m)) m = "Wrong email or password.";
+    if(/confirm/i.test(m)) m = "That account has not been confirmed yet.";
+    throw new Error(m);
+  }
+  return j;
+}
+
+/* ---------- REST ---------- */
+async function rest(path, opts){
+  opts = opts || {};
+  var headers = {
+    "apikey": SUPABASE_KEY,
+    "Authorization": "Bearer "+(S.token||SUPABASE_KEY),
+    "Accept": "application/json"
+  };
+  if(opts.count) headers["Prefer"]="count=exact";
+  if(opts.headers) Object.assign(headers,opts.headers);
+
+  var r = await fetch(SUPABASE_URL+"/rest/v1/"+path,{ headers:headers, method:opts.method||"GET" });
+  var body = null;
+  var txt = await r.text();
+  if(txt){ try{ body=JSON.parse(txt); }catch(e){ body=txt; } }
+
+  if(!r.ok){
+    var e = new Error("query failed");
+    e.status = r.status;
+    e.body = body;
+    throw e;
+  }
+  var out = { data: body || [] };
+  var cr = r.headers.get("content-range");
+  if(cr && cr.indexOf("/")>-1) out.count = parseInt(cr.split("/")[1],10);
+  return out;
+}
+
+async function count(table, filter){
+  try{
+    var q = table+"?select=id&limit=1"+(filter?("&"+filter):"");
+    var r = await rest(q,{count:true});
+    return (typeof r.count==="number") ? r.count : (r.data||[]).length;
+  }catch(e){ return null; }
+}
+
+async function rows(table, qs){
+  try{ return (await rest(table+"?"+qs)).data || []; }
+  catch(e){ return []; }
+}
+
+/* ---------- load everything ---------- */
+async function loadAll(){
+  $("ovSub").innerHTML = '<span class="spin"></span>Reading your database…';
+
+  /* is this user an operator? */
+  var prof = await rows("user_profiles","select=is_platform_operator,email,full_name&limit=1");
+
+  /* No profile row yet? Create one. The policy allows a user to insert
+     their own row, but never as an operator. */
+  if(!prof.length && S.user && S.user.id){
+    try{
+      await rest("user_profiles",{
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "Prefer":"return=representation" },
+        body:JSON.stringify({
+          id:S.user.id,
+          email:S.user.email||null,
+          is_platform_operator:false
+        })
+      });
+      prof = await rows("user_profiles","select=is_platform_operator,email,full_name&limit=1");
+    }catch(e){ /* policy or duplicate — not fatal */ }
+  }
+
+  S.isOperator = !!(prof[0] && prof[0].is_platform_operator);
+  if(prof[0] && prof[0].email) S.email = prof[0].email;
+
+  var d = {};
+  d.tenants   = await count("businesses");
+  d.customers = await count("customers");
+  d.leads     = await count("leads");
+  d.estimates = await count("estimates");
+  d.jobs      = await count("jobs");
+  d.tasks     = await count("tasks","status=neq.done");
+  d.pending   = await count("approval_requests","status=eq.pending");
+  d.directors = await count("agent_instances");
+
+  d.directorList = await rows("agent_instances",
+    "select=id,display_name,status,autonomy_level,paused_at,config&order=display_name.asc");
+  d.leadList = await rows("leads",
+    "select=id,status,source,channel,estimated_value,created_at,first_responded_at&order=created_at.desc&limit=25");
+  d.apprList = await rows("approval_requests",
+    "select=id,status,kind,title,summary,created_at,expires_at&order=created_at.desc&limit=25");
+  d.actList = await rows("action_executions",
+    "select=id,kind,status,created_at,error&order=created_at.desc&limit=25");
+
+  S.data = d;
+  render();
+}
+
+/* ---------- render ---------- */
+function render(){
+  var d = S.data;
+  var nothing = (d.tenants === 0 || d.tenants === null);
+
+  $("stamp").textContent = "updated "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+  $("ovSub").textContent = nothing
+    ? "Your database is live but empty — no business has been created yet."
+    : "Live from your Supabase project";
+
+  /* setup banner */
+  var sb = $("setupBox");
+  if(nothing || !S.isOperator){
+    var who = (S.user && S.user.email) || "YOUR-EMAIL";
+    var sql = "update public.user_profiles\n   set is_platform_operator = true\n where email = '"+who+"';";
+    sb.innerHTML =
+      '<div class="setup">'+
+        '<h4>⚙ Two things before this page has data</h4>'+
+        '<p><b>1. Make yourself an operator</b> — otherwise row-level security hides every row from you. '+
+        'Paste this into the Supabase SQL Editor once:</p>'+
+        '<pre>'+esc(sql)+'</pre>'+
+        '<button class="cp" id="cpSql">Copy SQL</button>'+
+        '<p style="margin:14px 0 0"><b>2. Create the businesses</b> — your database has '+
+        (d.tenants===null?"an unknown number of":d.tenants)+' tenant records. '+
+        'Aloha and TRS need to exist before anything can attach to them.</p>'+
+      '</div>';
+  } else {
+    sb.innerHTML = "";
+  }
+
+  /* KPIs */
+  var kpis = [
+    {v:d.tenants,k:"Businesses",n:"tenants in the system"},
+    {v:d.customers,k:"Customers",n:"real people"},
+    {v:d.leads,k:"Leads",n:"in the pipeline"},
+    {v:d.estimates,k:"Estimates",n:"quoted"},
+    {v:d.jobs,k:"Jobs",n:"scheduled or done"},
+    {v:d.tasks,k:"Open tasks",n:"assigned to directors"},
+    {v:d.pending,k:"Awaiting you",n:"approvals to decide"},
+    {v:d.directors,k:"Directors",n:"AI instances"}
+  ];
+  $("kpis").innerHTML = kpis.map(function(k){
+    var val = (k.v==null) ? "—" : k.v;
+    return '<div class="kpi'+(k.v===0?" zero":"")+'">'+
+      '<div class="v">'+esc(val)+'</div>'+
+      '<div class="k">'+esc(k.k)+'</div>'+
+      '<div class="n">'+esc(k.n)+'</div></div>';
+  }).join("");
+
+  /* directors */
+  var mini = $("dirMini"), full = $("dirFull");
+  if(!d.directorList.length){
+    var emptyD =
+      '<div class="empty" style="grid-column:1/-1">'+
+        '<div class="ic">◍</div>'+
+        '<h4>No directors installed yet</h4>'+
+        '<p>The four director specifications are written, but no agent instance exists in your database. '+
+        'Creating them needs the tenant records first.</p>'+
+      '</div>';
+    mini.innerHTML = emptyD; full.innerHTML = emptyD;
+  } else {
+    var html = d.directorList.map(dirCard).join("");
+    mini.innerHTML = html; full.innerHTML = html;
+  }
+
+  /* approvals */
+  renderAppr(d.apprList, $("apprMini"), true);
+  renderAppr(d.apprList, $("apprRows"), false);
+
+  /* leads */
+  $("leadSub").textContent = d.leadList.length
+    ? d.leadList.length+" most recent"
+    : "No leads yet";
+  if(!d.leadList.length){
+    $("leadRows").innerHTML = emptyBox("◇","No leads yet",
+      "When a customer inquiry arrives, it lands here with its service type and whether the address is in your service area.");
+  } else {
+    $("leadRows").innerHTML = d.leadList.map(function(l){
+      var st = String(l.status||"new");
+      return '<div class="row">'+
+        '<span class="tag '+(st==="won"?"tg":st==="lost"?"tb":"tn")+'">'+esc(st)+'</span>'+
+        '<div class="t">'+esc(l.source||"unknown source")+
+          '<small>'+esc(l.channel||"—")+' · '+esc(ago(l.created_at))+
+          (l.first_responded_at?' · responded':' · <span style="color:#ffb020">no reply yet</span>')+
+        '</small></div>'+
+        '<div class="r">'+esc(l.estimated_value!=null?money(l.estimated_value):"—")+'</div>'+
+      '</div>';
+    }).join("");
+  }
+
+  /* activity */
+  if(!d.actList.length){
+    $("actRows").innerHTML = emptyBox("◎","Nothing attempted yet",
+      "Every action a director tries is recorded here — allowed, refused, or waiting on you.");
+  } else {
+    $("actRows").innerHTML = d.actList.map(function(a){
+      var st = String(a.status||"");
+      var cls = st==="succeeded"?"tg":st==="failed"?"tb":st==="running"?"tw":"td";
+      return '<div class="row">'+
+        '<span class="tag '+cls+'">'+esc(st)+'</span>'+
+        '<div class="t">'+esc(a.kind||"action")+
+          (a.error?'<small style="color:#ff8f99">'+esc(a.error)+'</small>':'<small>'+esc(ago(a.created_at))+'</small>')+
+        '</div>'+
+        '<div class="r">'+esc(ago(a.created_at))+'</div>'+
+      '</div>';
+    }).join("");
+  }
+}
+
+function dirCard(x){
+  var auto = String(x.autonomy_level||"observe");
+  var cls = auto==="observe"?"p-ob":auto==="assist"?"p-as":auto==="operate"?"p-op":"p-re";
+  var label = auto==="observe"?"Read only":auto==="assist"?"Proposes":auto==="operate"?"Acts":"Restricted";
+  var st = String(x.status||"disabled");
+  var stCls = st==="active"?"tg":st==="paused"?"tw":"td";
+  return '<div class="dir">'+
+    '<div class="top">'+
+      '<div><div class="nm">'+esc(x.display_name||"Unnamed")+'</div>'+
+      '<div class="rl">'+esc(auto)+'</div></div>'+
+      '<span class="pill '+cls+'">'+esc(label)+'</span>'+
+    '</div>'+
+    '<div class="meta">'+
+      'Status: <b>'+esc(st)+'</b>'+
+      (x.paused_at?'<br>Paused '+esc(ago(x.paused_at)):'')+
+    '</div>'+
+  '</div>';
+}
+
+function renderAppr(list, el, mini){
+  if(!list.length){
+    el.innerHTML = emptyBox("✓","Nothing waiting on you",
+      "When a director wants to send an email, publish something, or spend money, the request appears here first.");
+    return;
+  }
+  var items = mini ? list.slice(0,4) : list;
+  el.innerHTML = items.map(function(a){
+    var st=String(a.status||"");
+    var cls = st==="pending"?"tw":st==="approved"?"tg":st==="rejected"?"tb":"td";
+    return '<div class="row">'+
+      '<span class="tag '+cls+'">'+esc(st)+'</span>'+
+      '<div class="t">'+esc(a.title||a.summary||a.kind||"Request")+
+        '<small>'+esc(a.kind||"")+' · '+esc(ago(a.created_at))+
+        (a.expires_at?' · expires '+esc(ago(a.expires_at)):'')+'</small></div>'+
+    '</div>';
+  }).join("");
+  if(mini && list.length>4){
+    el.innerHTML += '<div class="row"><div class="t" style="color:var(--dim2);font-size:11.5px">'+
+      (list.length-4)+' more — open the Approvals tab</div></div>';
+  }
+}
+
+function emptyBox(ic,title,body){
+  return '<div class="empty">'+
+    '<div class="ic">'+ic+'</div>'+
+    '<h4>'+esc(title)+'</h4>'+
+    '<p>'+esc(body)+'</p>'+
+  '</div>';
+}
+
+/* ---------- events ---------- */
+$("loginForm").addEventListener("submit", async function(e){
+  e.preventDefault();
+  var btn=$("loginBtn"), msg=$("loginMsg");
+  btn.disabled=true; btn.textContent="Signing in…"; clearMsg(msg);
+  try{
+    var j = await signIn($("em").value.trim(), $("pw").value);
+    S.token = j.access_token;
+    S.user = j.user;
+    sessionStorage.setItem("trs_tok", j.access_token);
+    await enterApp();
+  }catch(err){
+    setMsg(msg, err.message||"Could not sign in.", "err");
+  }finally{
+    btn.disabled=false; btn.textContent="Sign in";
+  }
+});
+
+async function enterApp(){
+  $("gate").style.display="none";
+  $("app").classList.add("on");
+  var email = (S.user && S.user.email) || "";
+  $("nm").textContent = email;
+  $("av").textContent = initials(email);
+  await loadAll();
+}
+
+$("outBtn").addEventListener("click", function(){
+  sessionStorage.removeItem("trs_tok");
+  S.token=null;
+  $("app").classList.remove("on");
+  $("gate").style.display="grid";
+  $("pw").value="";
+  clearMsg($("loginMsg"));
+});
+
+$("refreshBtn").addEventListener("click", async function(){
+  var b=this; b.disabled=true; b.textContent="…";
+  await loadAll();
+  b.disabled=false; b.textContent="Refresh";
+});
+
+$("nav").addEventListener("click", function(e){
+  var b=e.target.closest("button[data-p]");
+  if(!b) return;
+  Array.prototype.forEach.call(this.querySelectorAll("button"),function(x){ x.classList.remove("on"); });
+  b.classList.add("on");
+  var id=b.getAttribute("data-p");
+  Array.prototype.forEach.call(document.querySelectorAll(".page"),function(p){ p.classList.remove("on"); });
+  $("p-"+id).classList.add("on");
+});
+
+document.addEventListener("click", function(e){
+  if(e.target.id==="cpSql"){
+    var who=(S.user && S.user.email) || "YOUR-EMAIL";
+    var sql="update public.user_profiles\n   set is_platform_operator = true\n where email = '"+who+"';";
+    function ok(){ e.target.textContent="Copied"; e.target.classList.add("ok");
+      setTimeout(function(){ e.target.textContent="Copy SQL"; e.target.classList.remove("ok"); },1500); }
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(sql).then(ok,function(){ ok(); });
+    } else { ok(); }
+  }
+});
+
+/* restore session */
+(async function boot(){
+  var t = sessionStorage.getItem("trs_tok");
+  if(!t) return;
+  try{
+    var r = await fetch(SUPABASE_URL+"/auth/v1/user",{
+      headers:{ "apikey":SUPABASE_KEY, "Authorization":"Bearer "+t }
+    });
+    if(!r.ok) throw 0;
+    S.user = await r.json();
+    S.token = t;
+    await enterApp();
+  }catch(e){
+    sessionStorage.removeItem("trs_tok");
+  }
+})();
+
+})();
+</script>
+</body>
+</html>
