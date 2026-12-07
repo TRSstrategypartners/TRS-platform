@@ -1,1 +1,1 @@
-# TRS-platform
+# TheStrategy
