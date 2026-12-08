@@ -186,6 +186,13 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   .phead h2{font-size:19px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  .grp{margin-bottom:34px}
+  .grp-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+         border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:6px}
+  .grp-n{font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .grp-c{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  .grp-note{font-size:13px;color:var(--muted);margin:0 0 14px;max-width:60ch;line-height:1.5}
 </style>
 </head>
 <body>
@@ -429,6 +436,7 @@ async function loadAll(){
 
   var d = {};
   d.tenants   = await count("businesses");
+  d.businesses = await rows("businesses", "select=id,name,slug&order=name.asc");
   d.customers = await count("customers");
   d.leads     = await count("leads");
   d.estimates = await count("estimates");
@@ -438,7 +446,7 @@ async function loadAll(){
   d.directors = await count("agent_instances");
 
   d.directorList = await rows("agent_instances",
-    "select=id,display_name,status,autonomy_level,paused_at,config&order=display_name.asc");
+    "select=id,display_name,status,autonomy_level,paused_at,config,business_id&order=display_name.asc");
   d.leadList = await rows("leads",
     "select=id,status,source,channel,estimated_value,created_at,first_responded_at&order=created_at.desc&limit=25");
   d.apprList = await rows("approval_requests",
@@ -511,7 +519,29 @@ function render(){
       '</div>';
     mini.innerHTML = emptyD; full.innerHTML = emptyD;
   } else {
-    var html = d.directorList.map(dirCard).join("");
+    var GROUPS = [
+      {slug:"trs-advanced", name:"TRS Strategy Partners", note:"Your own business — growth, marketing, operations and sales for TRS."},
+      {slug:"aloha",        name:"Aloha Excavation & Property Services", note:"Client work. These directors see Aloha's records only — never TRS's, never another client's."}
+    ];
+    var byBiz = {};
+    (d.businesses||[]).forEach(function(b){ byBiz[b.id] = b.slug; });
+    var html = "";
+    GROUPS.forEach(function(g){
+      var mine = d.directorList.filter(function(x){ return byBiz[x.business_id] === g.slug; });
+      if(!mine.length) return;
+      html += '<div class="grp">'+
+                '<div class="grp-h">'+
+                  '<div class="grp-n">'+esc(g.name)+'</div>'+
+                  '<div class="grp-c">'+mine.length+' director'+(mine.length===1?'':'s')+'</div>'+
+                '</div>'+
+                '<div class="grp-note">'+esc(g.note)+'</div>'+
+                '<div class="dirs">'+mine.map(dirCard).join("")+'</div>'+
+              '</div>';
+    });
+    var seen = {};
+    (d.businesses||[]).forEach(function(b){ seen[b.id]=1; });
+    var orphans = d.directorList.filter(function(x){ return !seen[x.business_id]; });
+    if(orphans.length){ html += '<div class="dirs">'+orphans.map(dirCard).join("")+'</div>'; }
     mini.innerHTML = html; full.innerHTML = html;
   }
 
