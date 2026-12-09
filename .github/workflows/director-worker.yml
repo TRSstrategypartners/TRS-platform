@@ -1,0 +1,58 @@
+name: Director worker
+
+# Wakes a director when there is queued work.
+#
+# Cost control, in order of importance:
+#   1. The job exits in ~2 seconds when the queue is empty, spending nothing.
+#   2. It runs at most 3 jobs per invocation.
+#   3. The database enforces a daily ceiling per business (agent_budgets),
+#      so even a misconfigured schedule cannot drain the credit balance.
+#
+# The schedule is deliberately modest. Increase --loop only if work is backing up.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'      # every 15 minutes
+  workflow_dispatch:             # and on demand from the Actions tab
+
+concurrency:
+  group: director-worker
+  cancel-in-progress: false      # never run two workers at once
+
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      - name: Show the queue
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/run-worker.mjs --dry
+
+      - name: Run queued work
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GLOBALGPT_API_KEY: ${{ secrets.GLOBALGPT_API_KEY }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'bcdrcbtfjafygypegrwy' }}
+          TRS_MODEL: ${{ vars.TRS_MODEL || 'gpt-6-luna' }}
+          TRS_MAX_CREDITS: ${{ vars.TRS_MAX_CREDITS || '150' }}
+        run: node scripts/run-worker.mjs --loop 3
+
+      - name: Note a missing secret instead of failing silently
+        if: failure()
+        run: |
+          echo "::warning::The worker did not finish. Most likely cause: the"
+          echo "::warning::SUPABASE_ACCESS_TOKEN or GLOBALGPT_API_KEY secret is"
+          echo "::warning::missing or expired. Settings > Secrets and variables > Actions."
