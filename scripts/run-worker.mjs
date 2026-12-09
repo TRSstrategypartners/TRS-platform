@@ -30,6 +30,14 @@ const MODEL = process.env.TRS_MODEL || 'gpt-6-luna';
 const MAX_CREDITS = Number(process.env.TRS_MAX_CREDITS || 150);
 const WORKER_ID = `gh-${process.env.GITHUB_RUN_ID || Date.now()}`;
 
+// Print what the environment actually contains, without revealing values.
+// Lengths and prefix checks are enough to tell a missing secret from a wrong one.
+console.log(
+  `env check: SUPABASE_ACCESS_TOKEN ${SUPABASE_TOKEN ? `${SUPABASE_TOKEN.length} chars, scoped=${SUPABASE_TOKEN.startsWith('sbp_fc')}` : 'MISSING'}` +
+  ` | GLOBALGPT_API_KEY ${MODEL_KEY ? `${MODEL_KEY.length} chars, sk-glb=${MODEL_KEY.startsWith('sk-glb-')}` : 'MISSING'}` +
+  ` | model=${MODEL} | maxCredits=${MAX_CREDITS} | ref=${PROJECT_REF}`
+);
+
 if (!SUPABASE_TOKEN) { console.error('MISSING SUPABASE_ACCESS_TOKEN'); process.exit(2); }
 // --dry only reads the queue, so it does not need the model key. Requiring it
 // here made the "Show the queue" step fail before it could report anything.
@@ -168,3 +176,6 @@ async function runOne(job) {
   console.error('WORKER ERROR:', e.message);
   process.exit(1);
 });
+// Never die silently: an unhandled error in CI is invisible without this.
+process.on('uncaughtException', (e) => { console.error('UNCAUGHT:', e && e.stack ? e.stack : e); process.exit(1); });
+process.on('unhandledRejection', (e) => { console.error('UNHANDLED:', e && e.stack ? e.stack : e); process.exit(1); });
