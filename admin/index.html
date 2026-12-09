@@ -193,6 +193,18 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   .grp-n{font-size:16px;font-weight:700;letter-spacing:-.01em}
   .grp-c{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
   .grp-note{font-size:13px;color:var(--muted);margin:0 0 14px;max-width:60ch;line-height:1.5}
+
+  .draft{margin:8px 0 0;padding:10px 12px;background:rgba(255,255,255,.04);
+         border:1px solid rgba(255,255,255,.09);border-radius:8px;
+         font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:var(--fg)}
+  .acts{display:flex;gap:8px;margin-top:10px}
+  .acts button{font-size:12px;font-weight:650;padding:7px 14px;border-radius:7px;
+               border:1px solid transparent;cursor:pointer}
+  .acts .ap{background:#1f7a4d;color:#fff}
+  .acts .ap:hover{background:#25915c}
+  .acts .rj{background:transparent;color:#e08a8a;border-color:rgba(224,138,138,.35)}
+  .acts .rj:hover{background:rgba(224,138,138,.12)}
+  .acts button:disabled{opacity:.55;cursor:progress}
 </style>
 </head>
 <body>
@@ -377,7 +389,15 @@ async function rest(path, opts){
   if(opts.count) headers["Prefer"]="count=exact";
   if(opts.headers) Object.assign(headers,opts.headers);
 
-  var r = await fetch(SUPABASE_URL+"/rest/v1/"+path,{ headers:headers, method:opts.method||"GET" });
+  // A write needs a body and a content type; without both, PostgREST
+  // treats the call as a read and the RPC never runs.
+  var init = { headers:headers, method:opts.method||"GET" };
+  if(opts.body){
+    headers["Content-Type"] = "application/json";
+    init.body = opts.body;
+  }
+
+  var r = await fetch(SUPABASE_URL+"/rest/v1/"+path, init);
   var body = null;
   var txt = await r.text();
   if(txt){ try{ body=JSON.parse(txt); }catch(e){ body=txt; } }
@@ -450,7 +470,7 @@ async function loadAll(){
   d.leadList = await rows("leads",
     "select=id,status,source,channel,estimated_value,created_at,first_responded_at&order=created_at.desc&limit=25");
   d.apprList = await rows("approval_requests",
-    "select=id,status,kind,title,summary,created_at,expires_at&order=created_at.desc&limit=25");
+    "select=id,status,kind,title,summary,payload,created_at,expires_at&order=created_at.desc&limit=25");
   d.actList = await rows("action_executions",
     "select=id,kind,status,created_at,error&order=created_at.desc&limit=25");
 
@@ -608,6 +628,22 @@ function dirCard(x){
   '</div>';
 }
 
+function decide(id, decision, btn){
+  var wrap = btn.parentNode;
+  Array.prototype.forEach.call(wrap.querySelectorAll("button"), function(b){ b.disabled = true; });
+  btn.textContent = decision === "approved" ? "Approving\u2026" : "Rejecting\u2026";
+  rest("rpc/decide_approval", {
+    method: "POST",
+    body: JSON.stringify({ p_request_id: id, p_decision: decision, p_note: null })
+  }).then(function(){
+    return loadAll();
+  }).catch(function(e){
+    Array.prototype.forEach.call(wrap.querySelectorAll("button"), function(b){ b.disabled = false; });
+    btn.textContent = decision === "approved" ? "Approve" : "Reject";
+    alert("Could not save that decision: " + (e && e.message ? e.message : e));
+  });
+}
+
 function renderAppr(list, el, mini){
   if(!list.length){
     el.innerHTML = emptyBox("✓","Nothing waiting on you",
@@ -618,11 +654,23 @@ function renderAppr(list, el, mini){
   el.innerHTML = items.map(function(a){
     var st=String(a.status||"");
     var cls = st==="pending"?"tw":st==="approved"?"tg":st==="rejected"?"tb":"td";
+    var body = (a.payload && (a.payload.body || a.payload.text || a.payload.message)) || "";
+    // The draft is shown in full: approving something you cannot read is not
+    // an approval, it is a rubber stamp.
+    var preview = (!mini && body)
+      ? '<div class="draft">'+esc(String(body).slice(0,1200))+'</div>' : '';
+    var actions = (!mini && st==="pending")
+      ? '<div class="acts">'+
+          '<button class="ap" data-approve="'+esc(a.id)+'">Approve</button>'+
+          '<button class="rj" data-reject="'+esc(a.id)+'">Reject</button>'+
+        '</div>' : '';
     return '<div class="row">'+
       '<span class="tag '+cls+'">'+esc(st)+'</span>'+
       '<div class="t">'+esc(a.title||a.summary||a.kind||"Request")+
         '<small>'+esc(a.kind||"")+' · '+esc(ago(a.created_at))+
-        (a.expires_at?' · expires '+esc(ago(a.expires_at)):'')+'</small></div>'+
+        (a.expires_at?' · expires '+esc(ago(a.expires_at)):'')+'</small>'+
+        preview + actions +
+      '</div>'+
     '</div>';
   }).join("");
   if(mini && list.length>4){
@@ -640,6 +688,13 @@ function emptyBox(ic,title,body){
 }
 
 /* ---------- events ---------- */
+document.addEventListener("click", function(e){
+  var ap = e.target.closest("[data-approve]");
+  var rj = e.target.closest("[data-reject]");
+  if (ap) { decide(ap.getAttribute("data-approve"), "approved", ap); return; }
+  if (rj) { decide(rj.getAttribute("data-reject"), "rejected", rj); return; }
+});
+
 $("loginForm").addEventListener("submit", async function(e){
   e.preventDefault();
   var btn=$("loginBtn"), msg=$("loginMsg");
