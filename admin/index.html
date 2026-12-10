@@ -403,7 +403,12 @@ async function rest(path, opts){
   if(txt){ try{ body=JSON.parse(txt); }catch(e){ body=txt; } }
 
   if(!r.ok){
-    var e = new Error("query failed");
+    // Surface what the database actually said. "query failed" hides the one
+    // detail that tells you what to fix.
+    var why = (body && (body.message || body.hint || body.details))
+              || (typeof body === "string" ? body.slice(0, 200) : "")
+              || ("HTTP " + r.status);
+    var e = new Error(why);
     e.status = r.status;
     e.body = body;
     throw e;
@@ -640,7 +645,7 @@ function decide(id, decision, btn){
   }).catch(function(e){
     Array.prototype.forEach.call(wrap.querySelectorAll("button"), function(b){ b.disabled = false; });
     btn.textContent = decision === "approved" ? "Approve" : "Reject";
-    alert("Could not save that decision: " + (e && e.message ? e.message : e));
+    alert("Could not save that decision.\n\n" + (e && e.message ? e.message : e));
   });
 }
 
