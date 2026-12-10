@@ -91,6 +91,43 @@ main{max-width:1180px;margin:0 auto;padding:26px 20px 80px}
   margin-bottom:18px;flex-wrap:wrap}
 .phead h2{font-size:23px;margin:0;letter-spacing:-.02em}
 .phead .s{font-size:12.5px;color:var(--dim2);margin-top:4px}
+
+/* ── settings ─────────────────────────────────────────────────────────── */
+select{width:100%;background:#070a12;border:1px solid var(--line2);color:var(--fg);
+  border-radius:9px;padding:10px 11px;font:inherit;font-size:13px;outline:none}
+select:focus{border-color:rgba(91,140,255,.7);box-shadow:0 0 0 3px rgba(91,140,255,.14)}
+.setwrap{display:grid;gap:14px}
+.setcard{background:linear-gradient(170deg,var(--panel2),var(--panel));
+  border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+.setcard h3{font-size:14px;margin:0 0 2px;letter-spacing:-.01em}
+.setcard .sub{font-size:11.5px;color:var(--dim2);margin:0 0 14px;line-height:1.5}
+.fgrid{display:grid;gap:11px}
+@media(min-width:640px){.fgrid.two{grid-template-columns:1fr 1fr}}
+.fld{display:flex;flex-direction:column;gap:5px}
+.fld label{margin:0}
+.saverow{display:flex;align-items:center;gap:10px;margin-top:13px;flex-wrap:wrap}
+.savebtn{background:var(--acc);color:#06101f;border:0;border-radius:8px;
+  padding:9px 15px;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
+.savebtn:disabled{opacity:.55;cursor:progress}
+.savebtn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line2)}
+.okmsg{font-size:12px;color:var(--good)}
+.errmsg{font-size:12px;color:var(--bad)}
+.drow{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:11px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.drow:first-of-type{border-top:0}
+.drow .dn{font-size:13px;font-weight:600}
+.drow .dm{font-size:11.5px;color:var(--dim2);margin-top:2px}
+.drow .dc{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.drow select{width:auto;min-width:118px;padding:7px 9px;font-size:12px}
+.mini{background:transparent;border:1px solid var(--line2);color:var(--dim);
+  border-radius:7px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer}
+.mini:hover{color:var(--fg);border-color:var(--acc)}
+.mini.danger{color:var(--bad);border-color:rgba(255,110,110,.35)}
+.plist{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.pill{font-size:11px;padding:4px 9px;border-radius:99px;border:1px solid var(--line2);
+  color:var(--dim);background:#070a12}
+.pill.primary{color:var(--good);border-color:rgba(80,220,150,.35)}
+
 .acts{display:flex;gap:8px;align-items:center}
 .ghost{background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--fg);
   font-size:12px;font-weight:600;padding:8px 13px;border-radius:8px;transition:.16s}
@@ -247,6 +284,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         <button data-p="leads">Leads</button>
         <button data-p="approvals">Approvals</button>
         <button data-p="activity">Activity</button>
+        <button data-p="settings">Settings</button>
       </nav>
       <div class="who">
         <div class="av" id="av">?</div>
@@ -287,6 +325,15 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         <div><h2>Directors</h2><div class="s">Who is running, and how much freedom each one has</div></div>
       </div>
       <div class="dirs" id="dirFull"></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="page" id="p-settings">
+      <div class="phead">
+        <div><h2>Settings</h2><div class="s">Change how the system runs. Everything here saves straight to your database.</div></div>
+        <button class="mini" id="setReload">Reload</button>
+      </div>
+      <div class="setwrap" id="setWrap"></div>
     </div>
 
     <!-- LEADS -->
@@ -735,6 +782,8 @@ $("outBtn").addEventListener("click", function(){
   clearMsg($("loginMsg"));
 });
 
+$("setReload") && $("setReload").addEventListener("click", function(){ loadSettings(); });
+
 $("refreshBtn").addEventListener("click", async function(){
   var b=this; b.disabled=true; b.textContent="…";
   await loadAll();
@@ -749,6 +798,328 @@ $("nav").addEventListener("click", function(e){
   var id=b.getAttribute("data-p");
   Array.prototype.forEach.call(document.querySelectorAll(".page"),function(p){ p.classList.remove("on"); });
   $("p-"+id).classList.add("on");
+  // Settings reads its own data, so it only loads when opened.
+  if(id === "settings"){ loadSettings(); }
+});
+
+
+/* ============================================================================
+   SETTINGS
+   Every panel writes straight to the database as the signed-in owner.
+   Nothing here needs a deploy: change a value, press Save, it is live.
+   ============================================================================ */
+
+var SET = { data:null, biz:null };
+
+function patch(table, filter, body){
+  return rest(table+"?"+filter, {
+    method:"PATCH",
+    headers:{ "Content-Type":"application/json", "Prefer":"return=representation" },
+    body:JSON.stringify(body)
+  });
+}
+
+function flash(el, msg, kind){
+  if(!el) return;
+  el.className = kind==="err" ? "errmsg" : "okmsg";
+  el.textContent = msg;
+  setTimeout(function(){ el.textContent=""; el.className=""; }, 4000);
+}
+
+async function loadSettings(){
+  var wrap = $("setWrap");
+  wrap.innerHTML = '<div class="empty"><div class="ic"><span class="spin"></span></div>'+
+                   '<h4>Reading your settings…</h4></div>';
+  try{
+    var d = {};
+    d.biz      = await rows("businesses","select=id,name,legal_name,slug,timezone&order=name.asc");
+    d.alerts   = await rows("notification_settings","select=business_id,alert_email,sender_name,sender_email,is_enabled");
+    d.dirs     = await rows("agent_instances","select=id,business_id,display_name,status,autonomy_level,paused_at&order=display_name.asc");
+    d.budgets  = await rows("agent_budgets","select=business_id,daily_runs,is_enabled");
+    d.areas    = await rows("service_areas","select=id,business_id,key,name,is_primary&order=priority.asc");
+    d.places   = await rows("service_area_places","select=id,business_id,service_area_id,state,city,county,zip_prefix");
+    d.members  = await rows("business_memberships","select=id,business_id,user_id,role,status");
+    d.profiles = await rows("user_profiles","select=id,email,full_name");
+    SET.data = d;
+    if(d.biz.length) SET.biz = d.biz[0].id;
+    renderSettings();
+  }catch(e){
+    wrap.innerHTML = '<div class="empty"><div class="ic">!</div><h4>Could not read settings</h4>'+
+                     '<p>'+esc(e.message||e)+'</p></div>';
+  }
+}
+
+function bizName(id){
+  var b = (SET.data.biz||[]).filter(function(x){return x.id===id;})[0];
+  return b ? b.name : "—";
+}
+
+function renderSettings(){
+  var d = SET.data, wrap = $("setWrap");
+  var h = [];
+
+  /* ── 1. businesses ─────────────────────────────────────────────────── */
+  h.push('<div class="setcard"><h3>Your businesses</h3>'+
+    '<p class="sub">The name shown on customer emails and in this dashboard.</p>');
+  d.biz.forEach(function(b){
+    h.push('<div class="fgrid two" style="margin-bottom:14px">'+
+      '<div class="fld"><label>Name</label><input id="bn-'+b.id+'" value="'+esc(b.name||"")+'"></div>'+
+      '<div class="fld"><label>Legal name</label><input id="bl-'+b.id+'" value="'+esc(b.legal_name||"")+'"></div>'+
+      '<div class="fld"><label>Timezone</label><input id="bt-'+b.id+'" value="'+esc(b.timezone||"")+'"></div>'+
+      '<div class="fld"><label>Web address slug</label><input value="'+esc(b.slug||"")+'" disabled></div>'+
+    '</div>'+
+    '<div class="saverow"><button class="savebtn" data-savebiz="'+b.id+'">Save</button>'+
+      '<span class="okmsg" id="bs-'+b.id+'"></span></div>');
+  });
+  h.push('</div>');
+
+  /* ── 2. alerts ─────────────────────────────────────────────────────── */
+  h.push('<div class="setcard"><h3>Enquiry alerts</h3>'+
+    '<p class="sub">Where a new enquiry is emailed, and what name the customer sees it come from.</p>');
+  d.biz.forEach(function(b){
+    var a = (d.alerts||[]).filter(function(x){return x.business_id===b.id;})[0] || {};
+    h.push('<div style="margin-bottom:16px"><div class="dm" style="margin-bottom:9px">'+esc(b.name)+'</div>'+
+      '<div class="fgrid two">'+
+      '<div class="fld"><label>Send alerts to</label><input id="ae-'+b.id+'" type="email" value="'+esc(a.alert_email||"")+'"></div>'+
+      '<div class="fld"><label>Sender name</label><input id="as-'+b.id+'" value="'+esc(a.sender_name||"")+'"></div>'+
+      '</div>'+
+      '<div class="saverow">'+
+      '<button class="savebtn" data-savealert="'+b.id+'">Save</button>'+
+      '<button class="mini '+(a.is_enabled?'danger':'')+'" data-togglealert="'+b.id+'" data-on="'+(a.is_enabled?"1":"0")+'">'+
+        (a.is_enabled ? "Turn alerts off" : "Turn alerts on")+'</button>'+
+      '<span class="okmsg" id="as-msg-'+b.id+'"></span></div></div>');
+  });
+  h.push('</div>');
+
+  /* ── 3. directors ──────────────────────────────────────────────────── */
+  h.push('<div class="setcard"><h3>Directors</h3>'+
+    '<p class="sub">How much freedom each one has. <b>Observe</b> reads only. '+
+    '<b>Assist</b> proposes. <b>Operate</b> records work. <b>Restricted</b> touches only what is allow-listed. '+
+    'None of them can ever send a customer message without your approval.</p>');
+  d.biz.forEach(function(b){
+    var budget = (d.budgets||[]).filter(function(x){return x.business_id===b.id;})[0] || {};
+    h.push('<div class="dm" style="margin:6px 0 2px;font-weight:600;color:var(--fg)">'+esc(b.name)+'</div>');
+    (d.dirs||[]).filter(function(x){return x.business_id===b.id;}).forEach(function(x){
+      var paused = !!x.paused_at;
+      h.push('<div class="drow"><div><div class="dn">'+esc(x.display_name)+
+        (paused?' <span class="pill" style="color:var(--warn)">paused</span>':'')+'</div>'+
+        '<div class="dm">'+esc(x.status)+'</div></div>'+
+        '<div class="dc">'+
+        '<select data-auton="'+x.id+'">'+
+          ["observe","assist","operate","restricted"].map(function(l){
+            return '<option value="'+l+'"'+(x.autonomy_level===l?" selected":"")+'>'+l+'</option>';
+          }).join("")+
+        '</select>'+
+        '<button class="mini '+(paused?'':'danger')+'" data-pause="'+x.id+'" data-paused="'+(paused?"1":"0")+'">'+
+          (paused?"Resume":"Pause")+'</button>'+
+        '</div></div>');
+    });
+    h.push('<div class="drow"><div><div class="dn">Daily run limit</div>'+
+      '<div class="dm">Most jobs this business may run in one day.</div></div>'+
+      '<div class="dc"><input id="bg-'+b.id+'" type="number" min="0" max="200" value="'+(budget.daily_runs!=null?budget.daily_runs:8)+'" style="width:82px">'+
+      '<button class="mini" data-savebudget="'+b.id+'">Save</button></div></div>');
+    h.push('<div class="saverow"><span class="okmsg" id="bg-msg-'+b.id+'"></span></div>');
+  });
+  h.push('</div>');
+
+  /* ── 4. service areas ──────────────────────────────────────────────── */
+  h.push('<div class="setcard"><h3>Where you work</h3>'+
+    '<p class="sub">An address is only marked “in area” if it matches one of these. '+
+    'A ZIP that disagrees with its state is marked “needs checking” instead of a guess.</p>');
+  d.biz.forEach(function(b){
+    var areas = (d.areas||[]).filter(function(x){return x.business_id===b.id;});
+    h.push('<div class="dm" style="margin:6px 0 8px;font-weight:600;color:var(--fg)">'+esc(b.name)+'</div>');
+    if(!areas.length){ h.push('<div class="dm">No areas set — every address reads “needs checking”.</div>'); }
+    areas.forEach(function(a){
+      var places = (d.places||[]).filter(function(p){return p.service_area_id===a.id;});
+      h.push('<div style="margin-bottom:11px"><div class="dn">'+esc(a.name)+
+        (a.is_primary?' <span class="pill primary">primary</span>':'')+'</div>'+
+        '<div class="plist">'+ (places.length ? places.map(function(p){
+          var label = [p.city, p.county, p.state, p.zip_prefix?("ZIP "+p.zip_prefix):null]
+                        .filter(Boolean).join(" · ");
+          return '<span class="pill">'+esc(label)+' <a href="#" data-delplace="'+p.id+'" '+
+                 'style="color:var(--bad);text-decoration:none;margin-left:5px">×</a></span>';
+        }).join("") : '<span class="dm">no places yet</span>') + '</div>'+
+        '<div class="fgrid" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:7px;margin-top:9px">'+
+          '<input id="pl-city-'+a.id+'" placeholder="Town">'+
+          '<input id="pl-county-'+a.id+'" placeholder="County">'+
+          '<input id="pl-state-'+a.id+'" placeholder="ST" maxlength="2" style="text-transform:uppercase">'+
+          '<input id="pl-zip-'+a.id+'" placeholder="ZIP prefix">'+
+          '<button class="mini" data-addplace="'+a.id+'" data-biz="'+b.id+'">Add place</button>'+
+        '</div><div class="saverow"><span class="okmsg" id="pl-msg-'+a.id+'"></span></div></div>');
+    });
+  });
+  h.push('</div>');
+
+  /* ── 5. people ─────────────────────────────────────────────────────── */
+  h.push('<div class="setcard"><h3>People</h3>'+
+    '<p class="sub">Who can sign in, and what they may do. Only owners and admins can approve '+
+    'a message going to a customer.</p>');
+  d.biz.forEach(function(b){
+    var mem = (d.members||[]).filter(function(x){return x.business_id===b.id;});
+    h.push('<div class="dm" style="margin:6px 0 2px;font-weight:600;color:var(--fg)">'+esc(b.name)+'</div>');
+    if(!mem.length) h.push('<div class="dm">Nobody yet.</div>');
+    mem.forEach(function(m){
+      var pr = (d.profiles||[]).filter(function(p){return p.id===m.user_id;})[0] || {};
+      h.push('<div class="drow"><div><div class="dn">'+esc(pr.email||m.user_id.slice(0,8))+'</div>'+
+        '<div class="dm">'+esc(m.status||"active")+'</div></div>'+
+        '<div class="dc"><select data-role="'+m.id+'">'+
+        ["owner","admin","manager","staff","viewer"].map(function(r){
+          return '<option value="'+r+'"'+(m.role===r?" selected":"")+'>'+r+'</option>';
+        }).join("")+'</select></div></div>');
+    });
+  });
+  h.push('</div>');
+
+  wrap.innerHTML = h.join("");
+}
+
+/* ── actions ─────────────────────────────────────────────────────────── */
+document.addEventListener("change", async function(e){
+  var t = e.target;
+
+  if(t.getAttribute && t.getAttribute("data-auton")){
+    var id = t.getAttribute("data-auton");
+    try{
+      await patch("agent_instances","id=eq."+id,{ autonomy_level:t.value });
+      t.closest(".drow").style.borderColor="rgba(80,220,150,.4)";
+      setTimeout(function(){ t.closest(".drow").style.borderColor=""; },1200);
+    }catch(err){ alert("Could not change that: "+err.message); loadSettings(); }
+  }
+
+  if(t.getAttribute && t.getAttribute("data-role")){
+    var mid = t.getAttribute("data-role");
+    try{
+      await patch("business_memberships","id=eq."+mid,{ role:t.value });
+      t.closest(".drow").style.borderColor="rgba(80,220,150,.4)";
+      setTimeout(function(){ t.closest(".drow").style.borderColor=""; },1200);
+    }catch(err){ alert("Could not change that role: "+err.message); loadSettings(); }
+  }
+});
+
+document.addEventListener("click", async function(e){
+  var t = e.target;
+  if(!t.getAttribute) return;
+
+  /* save business */
+  var sb = t.getAttribute("data-savebiz");
+  if(sb){
+    t.disabled = true;
+    try{
+      await patch("businesses","id=eq."+sb,{
+        name: $("bn-"+sb).value.trim(),
+        legal_name: $("bl-"+sb).value.trim() || null,
+        timezone: $("bt-"+sb).value.trim() || "America/New_York"
+      });
+      flash($("bs-"+sb),"Saved","");
+    }catch(err){ flash($("bs-"+sb), err.message, "err"); }
+    t.disabled = false;
+    return;
+  }
+
+  /* save alert destination */
+  var sa = t.getAttribute("data-savealert");
+  if(sa){
+    t.disabled = true;
+    try{
+      await rest("notification_settings?on_conflict=business_id",{
+        method:"POST",
+        headers:{ "Content-Type":"application/json",
+                  "Prefer":"return=representation,resolution=merge-duplicates" },
+        body:JSON.stringify({
+          business_id: sa,
+          alert_email: $("ae-"+sa).value.trim(),
+          sender_name: $("as-"+sa).value.trim()
+        })
+      });
+      flash($("as-msg-"+sa),"Saved","");
+    }catch(err){ flash($("as-msg-"+sa), err.message, "err"); }
+    t.disabled = false;
+    return;
+  }
+
+  /* alerts on/off */
+  var ta = t.getAttribute("data-togglealert");
+  if(ta){
+    var turningOn = t.getAttribute("data-on") !== "1";
+    try{
+      await rest("notification_settings?on_conflict=business_id",{
+        method:"POST",
+        headers:{ "Content-Type":"application/json",
+                  "Prefer":"return=representation,resolution=merge-duplicates" },
+        body:JSON.stringify({ business_id: ta, is_enabled: turningOn })
+      });
+      await loadSettings();
+    }catch(err){ alert("Could not change that: "+err.message); }
+    return;
+  }
+
+  /* pause / resume */
+  var pz = t.getAttribute("data-pause");
+  if(pz){
+    var isPaused = t.getAttribute("data-paused") === "1";
+    try{
+      await patch("agent_instances","id=eq."+pz,{
+        paused_at: isPaused ? null : new Date().toISOString(),
+        status: isPaused ? "active" : "paused"
+      });
+      await loadSettings();
+    }catch(err){ alert("Could not change that: "+err.message); }
+    return;
+  }
+
+  /* daily budget */
+  var bgb = t.getAttribute("data-savebudget");
+  if(bgb){
+    var n = parseInt($("bg-"+bgb).value,10);
+    if(isNaN(n) || n<0){ flash($("bg-msg-"+bgb),"Enter a number 0 or more","err"); return; }
+    t.disabled = true;
+    try{
+      await patch("agent_budgets","business_id=eq."+bgb,{ daily_runs:n });
+      flash($("bg-msg-"+bgb),"Saved","");
+    }catch(err){ flash($("bg-msg-"+bgb), err.message, "err"); }
+    t.disabled = false;
+    return;
+  }
+
+  /* add a place to an area */
+  var ap = t.getAttribute("data-addplace");
+  if(ap){
+    var st = ($("pl-state-"+ap).value||"").trim().toUpperCase().slice(0,2);
+    var city = ($("pl-city-"+ap).value||"").trim();
+    var county = ($("pl-county-"+ap).value||"").trim();
+    var zip = ($("pl-zip-"+ap).value||"").trim();
+    if(!st && !city && !county && !zip){ flash($("pl-msg-"+ap),"Fill at least one field","err"); return; }
+    t.disabled = true;
+    try{
+      await rest("service_area_places",{
+        method:"POST",
+        headers:{ "Content-Type":"application/json","Prefer":"return=representation" },
+        body:JSON.stringify({
+          business_id: t.getAttribute("data-biz"),
+          service_area_id: ap,
+          state: st || null,
+          city: city || null,
+          county: county || null,
+          zip_prefix: zip || null
+        })
+      });
+      await loadSettings();
+    }catch(err){ flash($("pl-msg-"+ap), err.message, "err"); t.disabled=false; }
+    return;
+  }
+
+  /* remove a place */
+  var dp = t.getAttribute("data-delplace");
+  if(dp){
+    e.preventDefault();
+    if(!confirm("Remove this place from the service area?")) return;
+    try{
+      await rest("service_area_places?id=eq."+dp,{ method:"DELETE" });
+      await loadSettings();
+    }catch(err){ alert("Could not remove that: "+err.message); }
+    return;
+  }
 });
 
 document.addEventListener("click", function(e){
