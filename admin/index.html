@@ -329,6 +329,32 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 
     <!-- SETTINGS -->
     <div class="page" id="p-settings">
+      <div class="card" style="margin-bottom:18px">
+        <h3 style="margin:0 0 4px">Add a client</h3>
+        <p class="s" style="margin:0 0 14px">Creates the business, its four directors, its own price book and alerts. It copies the settings of an existing client, so the new one starts working immediately.</p>
+
+        <label>Business name</label>
+        <input id="ncName" type="text" placeholder="Green Thumb Landscaping" maxlength="120">
+
+        <label>Legal name <span class="s">(optional)</span></label>
+        <input id="ncLegal" type="text" placeholder="Green Thumb Landscaping LLC" maxlength="120">
+
+        <label>Short name for the web address</label>
+        <input id="ncSlug" type="text" placeholder="green-thumb" maxlength="40">
+
+        <label>Where their alerts go</label>
+        <input id="ncEmail" type="email" placeholder="owner@greenthumb.com" maxlength="160">
+
+        <label>Name customers see on emails</label>
+        <input id="ncSender" type="text" placeholder="Green Thumb Landscaping" maxlength="80">
+
+        <label>Copy the setup from</label>
+        <select id="ncTemplate"></select>
+
+        <button class="btn" id="ncGo" style="margin-top:14px">Create client</button>
+        <div id="ncMsg" style="margin-top:12px"></div>
+      </div>
+
       <div class="phead">
         <div><h2>Settings</h2><div class="s">Change how the system runs. Everything here saves straight to your database.</div></div>
         <button class="mini" id="setReload">Reload</button>
@@ -826,8 +852,60 @@ function flash(el, msg, kind){
   setTimeout(function(){ el.textContent=""; el.className=""; }, 4000);
 }
 
+
+/* ---------- add a client ---------- */
+async function createClient(){
+  var btn=$("ncGo"), msg=$("ncMsg");
+  var name=($("ncName").value||"").trim();
+  if(name.length<2){ msg.innerHTML='<span style="color:var(--bad)">Please enter the business name.</span>'; return; }
+  var email=($("ncEmail").value||"").trim();
+  btn.disabled=true; btn.textContent="Creating…"; msg.textContent="";
+  try{
+    var out = await rest("rpc/onboard_client", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({
+        p_name: name,
+        p_legal_name: ($("ncLegal").value||"").trim() || null,
+        p_slug: ($("ncSlug").value||"").trim() || null,
+        p_template_slug: $("ncTemplate").value || "aloha",
+        p_alert_email: email || null,
+        p_sender_name: ($("ncSender").value||"").trim() || null
+      })
+    });
+    var r = (out.data && out.data[0]) || {};
+    msg.innerHTML = '<div style="color:var(--good);line-height:1.7">'+
+      '<b>'+esc(name)+' created.</b><br>'+
+      'Short name: <b>'+esc(r.new_slug||"")+'</b><br>'+
+      (r.directors_created||0)+' directors · '+(r.price_lines_created||0)+' price lines · '+(r.recipes_created||0)+' recipes<br>'+
+      '<span class="s">Their form: '+esc(SUPABASE_URL.replace("https://","").replace(".supabase.co",""))+
+      ' — set it up in Settings once their slug is live.</span></div>';
+    ["ncName","ncLegal","ncSlug","ncEmail","ncSender"].forEach(function(id){ $(id).value=""; });
+    await loadSettings();
+  }catch(e){
+    var detail = (e && e.body && (e.body.message || e.body.hint)) || (e && e.message) || "Unknown error";
+    msg.innerHTML = '<span style="color:var(--bad)">Could not create the client: '+esc(String(detail))+'</span>';
+  }finally{
+    btn.disabled=false; btn.textContent="Create client";
+  }
+}
+document.addEventListener("click", function(e){
+  if(e.target && e.target.id === "ncGo"){ createClient(); }
+});
+
 async function loadSettings(){
   var wrap = $("setWrap");
+  // fill the template dropdown from the businesses this user can see
+  try{
+    var biz = await rows("businesses","select=id,name,slug&order=name.asc");
+    var sel = $("ncTemplate");
+    if(sel && biz.length){
+      sel.innerHTML = biz.map(function(b){
+        return '<option value="'+esc(b.slug)+'">'+esc(b.name)+'</option>';
+      }).join("");
+      if(biz.some(function(b){return b.slug==="aloha";})) sel.value="aloha";
+    }
+  }catch(e){}
   wrap.innerHTML = '<div class="empty"><div class="ic"><span class="spin"></span></div>'+
                    '<h4>Reading your settings…</h4></div>';
   try{
