@@ -280,6 +280,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       </div>
       <nav id="nav">
         <button class="on" data-p="overview">Overview</button>
+        <button data-p="clients">Clients</button>
         <button data-p="directors">Directors</button>
         <button data-p="leads">Leads</button>
         <button data-p="approvals">Approvals</button>
@@ -320,6 +321,14 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
     </div>
 
     <!-- DIRECTORS -->
+    <!-- CLIENTS -->
+    <div class="page" id="p-clients">
+      <div class="phead">
+        <div><h2>Clients</h2><div class="s">Every business TRS runs. Each one is completely separate.</div></div>
+      </div>
+      <div class="rows" id="clientRows"></div>
+    </div>
+
     <div class="page" id="p-directors">
       <div class="phead">
         <div><h2>Directors</h2><div class="s">Who is running, and how much freedom each one has</div></div>
@@ -533,8 +542,18 @@ async function loadAll(){
   if(prof[0] && prof[0].email) S.email = prof[0].email;
 
   var d = {};
-  d.tenants   = await count("businesses");
-  d.businesses = await rows("businesses", "select=id,name,slug&order=name.asc");
+  d.tenants   = await count("businesses","status=eq.active");
+  d.businesses = await rows("businesses", "select=id,name,legal_name,slug,timezone,status,created_at&status=eq.active&order=name.asc");
+  // per-client counts, so a new client is visibly real rather than just a name
+  d.clientStats = {};
+  for (var ci = 0; ci < d.businesses.length; ci++) {
+    var b = d.businesses[ci];
+    d.clientStats[b.id] = {
+      directors: await count("agent_instances", "business_id=eq." + b.id),
+      leads:     await count("leads", "business_id=eq." + b.id),
+      areas:     await count("service_areas", "business_id=eq." + b.id)
+    };
+  }
   d.customers = await count("customers");
   d.leads     = await count("leads");
   d.estimates = await count("estimates");
@@ -685,6 +704,24 @@ function render(){
       '</div>';
     }).join("");
   }
+}
+
+function renderClients(list, stats){
+  var el = $("clientRows");
+  if(!el) return;
+  if(!list.length){
+    el.innerHTML = emptyBox("◎","No clients yet","Add one in Settings — it takes about ten seconds.");
+    return;
+  }
+  el.innerHTML = list.map(function(b){
+    var st = stats[b.id] || {};
+    return '<div class="rowitem">'+
+      '<div class="t">'+esc(b.name)+'</div>'+
+      '<small>'+esc(b.slug)+' · '+(st.directors||0)+' directors · '+
+        (st.leads||0)+' leads · '+(st.areas||0)+' service areas</small>'+
+      '<div style="margin-top:6px"><span class="tag">'+esc(b.status||"active")+'</span></div>'+
+    '</div>';
+  }).join("");
 }
 
 function dirCard(x){
