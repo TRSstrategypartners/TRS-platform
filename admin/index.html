@@ -281,6 +281,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       <nav id="nav">
         <button class="on" data-p="overview">Overview</button>
         <button data-p="clients">Clients</button>
+        <button data-p="forms">Forms</button>
         <button data-p="directors">Directors</button>
         <button data-p="leads">Leads</button>
         <button data-p="approvals">Approvals</button>
@@ -327,6 +328,18 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         <div><h2>Clients</h2><div class="s">Every business TRS runs. Each one is completely separate.</div></div>
       </div>
       <div class="rows" id="clientRows"></div>
+    </div>
+
+    <!-- FORMS -->
+    <div class="page" id="p-forms">
+      <div class="phead">
+        <div><h2>Form links</h2><div class="s">Every customer-facing link, labelled by what it is for.</div></div>
+      </div>
+      <div class="rows" id="formRows"></div>
+      <p style="margin:18px 0 0;font-size:13px;color:var(--muted)">
+        Client forms use <code>?c=</code> with the client's short name. Add <code>&amp;n=</code> for their name,
+        <code>&amp;a=%2316a34a</code> for their colour.
+      </p>
     </div>
 
     <div class="page" id="p-directors">
@@ -706,6 +719,47 @@ function render(){
   }
 }
 
+var FORMS_BASE = "https://trsstrategypartners.github.io/TRS-platform";
+
+function renderForms(list){
+  var el = $("formRows");
+  if(!el) return;
+
+  var rows = [
+    { label:"Aloha — homeowner enquiry",
+      use:"Aloha Excavation & Property Services. What a homeowner fills in.",
+      url:FORMS_BASE + "/" },
+    { label:"TRS — business enquiry",
+      use:"TRS Strategy Partners. A business owner asking what TRS can take off their plate.",
+      url:FORMS_BASE + "/trs/" }
+  ];
+
+  (list || []).forEach(function(b){
+    rows.push({
+      label: b.name + " — client form",
+      use: "White-label. Replace the name and colour in the link if you want it branded.",
+      url: FORMS_BASE + "/client/?c=" + encodeURIComponent(b.slug) + "&n=" + encodeURIComponent(b.name)
+    });
+  });
+
+  el.innerHTML = rows.map(function(r, i){
+    var id = "fl" + i;
+    return '<div class="rowitem">'+
+      '<div class="t">'+esc(r.label)+'</div>'+
+      '<small>'+esc(r.use)+'</small>'+
+      '<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
+        '<input id="'+id+'" value="'+esc(r.url)+'" readonly '+
+          'style="flex:1;min-width:220px;font:12px ui-monospace,Menlo,monospace;padding:7px 9px;'+
+          'border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink-2)">'+
+        '<button data-copy="'+id+'" style="padding:7px 12px;font-size:13px">Copy</button>'+
+        '<a href="'+esc(r.url)+'" target="_blank" rel="noopener" '+
+          'style="padding:7px 12px;font-size:13px;border:1px solid var(--line);border-radius:7px;'+
+          'text-decoration:none;color:var(--ink-2)">Open</a>'+
+      '</div>'+
+    '</div>';
+  }).join("");
+}
+
 function renderClients(list, stats){
   var el = $("clientRows");
   if(!el) return;
@@ -928,6 +982,18 @@ async function createClient(){
 }
 document.addEventListener("click", function(e){
   if(e.target && e.target.id === "ncGo"){ createClient(); }
+  var cp = e.target && e.target.closest ? e.target.closest("[data-copy]") : null;
+  if(cp){
+    var inp = $(cp.getAttribute("data-copy"));
+    if(inp){
+      inp.select(); inp.setSelectionRange(0, 99999);
+      try { document.execCommand("copy"); } catch(err) {}
+      if(navigator.clipboard) { navigator.clipboard.writeText(inp.value).catch(function(){}); }
+      var old = cp.textContent;
+      cp.textContent = "Copied";
+      setTimeout(function(){ cp.textContent = old; }, 1400);
+    }
+  }
 });
 
 async function loadSettings(){
