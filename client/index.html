@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Request a Quote</title>
+<meta name="description" content="Tell us what you need and we will get back to you.">
+<style>
+  :root{
+    --ink:#111827; --ink-2:#374151; --muted:#6b7280;
+    --paper:#f8fafc; --card:#ffffff; --line:#e5e7eb;
+    --a:#2563eb; --a-2:#1d4ed8; --bad:#b91c1c;
+    --soft:#eff6ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--paper); color:var(--ink); line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .glow{position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(900px 420px at 12% -8%, color-mix(in srgb, var(--a) 16%, transparent), transparent 70%),
+      radial-gradient(700px 380px at 92% 4%, color-mix(in srgb, var(--a) 10%, transparent), transparent 70%);
+  }
+  .wrap{position:relative;z-index:1;max-width:640px;margin:0 auto;padding:40px 20px 64px}
+
+  .brand{display:flex;align-items:center;gap:10px;margin:0 0 22px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--a);box-shadow:0 0 0 4px color-mix(in srgb, var(--a) 18%, transparent)}
+  .brand b{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);font-weight:650}
+
+  h1{font-size:31px;line-height:1.15;margin:0 0 10px;font-weight:750;letter-spacing:-.02em}
+  h1 em{font-style:normal;color:var(--a)}
+  .sub{margin:0 0 26px;color:var(--ink-2);font-size:15.5px;max-width:46ch}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+        padding:24px 22px;box-shadow:0 1px 2px rgba(17,24,39,.04),0 14px 40px -20px rgba(17,24,39,.18)}
+
+  .row{display:grid;gap:14px;grid-template-columns:1fr}
+  @media(min-width:540px){ .row.two{grid-template-columns:1fr 1fr} }
+
+  label{display:block;font-size:13px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
+  .opt{font-weight:400;color:var(--muted)}
+  input,textarea,select{
+    width:100%;font:inherit;font-size:16px;color:var(--ink);background:#fff;
+    border:1px solid #d1d5db;border-radius:10px;padding:11px 12px;
+    transition:border-color .12s, box-shadow .12s;
+  }
+  input:focus,textarea:focus,select:focus{
+    outline:none;border-color:var(--a);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--a) 16%, transparent);
+  }
+  textarea{min-height:104px;resize:vertical}
+  .field{margin-bottom:14px}
+  .hint{font-size:12px;color:var(--muted);margin:5px 0 0}
+
+  button{
+    width:100%;font:inherit;font-size:16px;font-weight:650;color:#fff;
+    background:var(--a);border:0;border-radius:10px;padding:14px 18px;
+    cursor:pointer;margin-top:6px;transition:background .12s, transform .06s;
+  }
+  button:hover{background:var(--a-2)}
+  button:active{transform:translateY(1px)}
+  button:disabled{background:#9ca3af;cursor:progress}
+
+  .err{display:none;background:#fef2f2;border:1px solid #fecaca;color:var(--bad);
+       border-radius:10px;padding:11px 13px;font-size:14px;margin-bottom:14px}
+  .err.on{display:block}
+
+  .done{display:none;text-align:center;padding:10px 0 6px}
+  .done.on{display:block}
+  .tick{width:54px;height:54px;border-radius:50%;background:var(--soft);color:var(--a);
+        display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:27px}
+  .done h2{font-size:21px;margin:0 0 8px}
+  .done p{margin:0 auto 6px;color:var(--ink-2);font-size:15px;max-width:42ch}
+  .ref{display:inline-block;margin-top:12px;font-family:ui-monospace,Menlo,monospace;
+       font-size:14px;background:#f3f4f6;border:1px solid var(--line);
+       border-radius:8px;padding:6px 11px;color:var(--ink-2)}
+
+  .trapline{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+  footer{margin-top:22px;font-size:12.5px;color:var(--muted);text-align:center;line-height:1.6}
+  .nobiz{display:none;background:#fffbeb;border:1px solid #fde68a;color:#92400e;
+         border-radius:10px;padding:12px 14px;font-size:14px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="wrap">
+
+  <div class="brand"><span class="dot"></span><b id="brandName">Your business</b></div>
+
+  <h1>Tell us what you need.<br><em>We'll take it from here.</em></h1>
+  <p class="sub">Fill this in and someone will get back to you. No obligation, no charge for a quote.</p>
+
+  <div class="card">
+    <div class="nobiz" id="nobiz">
+      This form isn't connected to a business yet. Add <code>?c=your-short-name</code> to the address.
+    </div>
+    <div class="err" id="err" role="alert"></div>
+
+    <form id="f" novalidate autocomplete="on">
+      <div class="row two">
+        <div class="field">
+          <label for="name">Your name</label>
+          <input id="name" name="name" type="text" autocomplete="name" required maxlength="120" placeholder="First and last">
+        </div>
+        <div class="field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" autocomplete="tel" required inputmode="tel" placeholder="(401) 555-0123">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="email">Email <span class="opt">(optional)</span></label>
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+      </div>
+
+      <div class="field">
+        <label for="address">Property address</label>
+        <input id="address" name="address" type="text" autocomplete="street-address" placeholder="Street address" maxlength="200">
+      </div>
+
+      <div class="row two">
+        <div class="field">
+          <label for="city">Town</label>
+          <input id="city" name="city" type="text" autocomplete="address-level2" placeholder="Town">
+        </div>
+        <div class="field">
+          <label for="state">State</label>
+          <select id="state" name="state">
+            <option value="">Choose…</option>
+            <option value="RI">Rhode Island</option>
+            <option value="MA">Massachusetts</option>
+            <option value="CT">Connecticut</option>
+            <option value="NH">New Hampshire</option>
+            <option value="VT">Vermont</option>
+            <option value="ME">Maine</option>
+            <option value="NY">New York</option>
+            <option value="NJ">New Jersey</option>
+            <option value="PA">Pennsylvania</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="postal">ZIP code</label>
+        <input id="postal" name="postal" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="10" placeholder="02860">
+      </div>
+
+      <div class="field">
+        <label for="service">What do you need?</label>
+        <input id="service" name="service" type="text" maxlength="120" placeholder="e.g. brush removal, driveway gravel, drainage">
+      </div>
+
+      <div class="field">
+        <label for="message">Tell us a bit more</label>
+        <textarea id="message" name="message" maxlength="4000" placeholder="Size, condition, timing — plain words are fine."></textarea>
+        <p class="hint">Photos can come later.</p>
+      </div>
+
+      <div class="trapline" aria-hidden="true">
+        <label for="company_url">Company</label>
+        <input id="company_url" name="company_url" type="text" tabindex="-1" autocomplete="off">
+      </div>
+
+      <button type="submit" id="go">Send request</button>
+    </form>
+
+    <div class="done" id="done">
+      <div class="tick">✓</div>
+      <h2>Got it — thank you</h2>
+      <p id="doneMsg">Your request is with us. Someone will be in touch.</p>
+      <p class="ref" id="ref"></p>
+    </div>
+  </div>
+
+  <footer><p>Your details are used only to respond to this request.</p></footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---- configuration from the URL -----------------------------------------
+  // ?c=slug        which business receives this (required)
+  // ?n=Name        the name shown at the top
+  // ?t=Tagline     the line under the heading
+  // ?a=#2563eb     accent colour
+  var SUPABASE_URL = "https://bcdrcbtfjafygypegrwy.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_H_ZpM_d0gEm-QNNDOI9ZIQ_KqAyEMkS";
+  var RPC = SUPABASE_URL + "/rest/v1/rpc/submit_enquiry";
+
+  var qs = new URLSearchParams(location.search);
+  var SLUG = (qs.get("c") || "").trim();
+  var NAME = (qs.get("n") || "").trim();
+  var TAG  = (qs.get("t") || "").trim();
+  var ACC  = (qs.get("a") || "").trim();
+
+  if (ACC && /^#[0-9a-fA-F]{3,8}$/.test(ACC)) {
+    document.documentElement.style.setProperty("--a", ACC);
+  }
+  if (NAME) {
+    document.getElementById("brandName").textContent = NAME;
+    document.title = "Request a Quote — " + NAME;
+  }
+  if (TAG) {
+    document.querySelector(".sub").textContent = TAG;
+  }
+  if (!SLUG) {
+    document.getElementById("nobiz").style.display = "block";
+    document.getElementById("go").disabled = true;
+  }
+
+  var form   = document.getElementById("f");
+  var errBox = document.getElementById("err");
+  var goBtn  = document.getElementById("go");
+  var doneEl = document.getElementById("done");
+  var loadedAt = Date.now();
+
+  function showError(msg){
+    errBox.textContent = msg;
+    errBox.classList.add("on");
+    errBox.scrollIntoView({behavior:"smooth", block:"center"});
+  }
+  function clearError(){ errBox.classList.remove("on"); }
+  function digits(s){ return String(s||"").replace(/[^0-9]/g,""); }
+
+  function validate(){
+    var name = form.name.value.trim();
+    var phone = form.phone.value.trim();
+    var email = form.email.value.trim();
+    if (name.length < 2) return "Please tell us your name.";
+    if (digits(phone).length < 10) return "Please give us a phone number we can reach you on.";
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return "That email address does not look quite right.";
+    return null;
+  }
+
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    clearError();
+    if (!SLUG) return;
+    if (form.company_url.value) return;
+    if (Date.now() - loadedAt < 2500) {
+      showError("That was very quick — please take a moment and try again.");
+      return;
+    }
+    var problem = validate();
+    if (problem) { showError(problem); return; }
+
+    goBtn.disabled = true;
+    goBtn.textContent = "Sending…";
+
+    var payload = {
+      p_business_slug: SLUG,
+      p_name:    form.name.value.trim(),
+      p_phone:   form.phone.value.trim(),
+      p_email:   form.email.value.trim() || null,
+      p_address: form.address.value.trim() || null,
+      p_city:    form.city.value.trim() || null,
+      p_state:   form.state.value || null,
+      p_postal:  form.postal.value.trim() || null,
+      p_message: form.message.value.trim() || null,
+      p_service_hint: form.service.value.trim() || null
+    };
+
+    fetch(RPC, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Authorization": "Bearer " + SUPABASE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    })
+    .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function(res){
+      if (!res || res.ok !== true) throw new Error((res && res.error) || "We could not send that just now.");
+      form.style.display = "none";
+      doneEl.classList.add("on");
+      if (res.reference && res.reference !== "ALREADY-RECEIVED") {
+        document.getElementById("ref").textContent = "Reference " + res.reference;
+      } else {
+        document.getElementById("doneMsg").textContent =
+          "We already had your request — no need to send it again. We will be in touch.";
+      }
+      window.scrollTo({top:0, behavior:"smooth"});
+    })
+    .catch(function(e){
+      showError("Something went wrong sending that. Please try again, or call us instead.");
+      goBtn.disabled = false;
+      goBtn.textContent = "Send request";
+      if (window.console) console.error(e);
+    });
+  });
+})();
+</script>
+</body>
+</html>
