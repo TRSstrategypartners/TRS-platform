@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TRS Strategy Partners — Let's talk</title>
+<meta name="description" content="TRS Strategy Partners runs the parts of your business you don't have time for: answering enquiries, quoting jobs, chasing follow-ups and getting you found.">
+<style>
+  :root{
+    --bg:#06070d; --panel:rgba(255,255,255,.045); --line:rgba(255,255,255,.11);
+    --fg:#eef1ff; --muted:#8b93b8;
+    --cyan:#3ef0e0; --violet:#8b5cf6; --magenta:#ff4ecd;
+    --bad:#ff6b81;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--fg); line-height:1.55;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+
+  /* animated aurora field */
+  .aurora{position:fixed;inset:-20% -10%;z-index:0;pointer-events:none;filter:blur(90px);opacity:.55}
+  .aurora i{position:absolute;display:block;border-radius:50%}
+  .a1{width:52vw;height:52vw;left:-8vw;top:-6vw;background:radial-gradient(circle,#3ef0e0 0%,transparent 62%);animation:drift1 22s ease-in-out infinite}
+  .a2{width:46vw;height:46vw;right:-6vw;top:6vw;background:radial-gradient(circle,#8b5cf6 0%,transparent 62%);animation:drift2 26s ease-in-out infinite}
+  .a3{width:40vw;height:40vw;left:24vw;bottom:-14vw;background:radial-gradient(circle,#ff4ecd 0%,transparent 62%);animation:drift3 30s ease-in-out infinite}
+  @keyframes drift1{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(6vw,4vw,0) scale(1.12)}}
+  @keyframes drift2{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-5vw,6vw,0) scale(1.08)}}
+  @keyframes drift3{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(4vw,-5vw,0) scale(1.1)}}
+
+  /* fine grid */
+  .grid{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.16;
+    background-image:linear-gradient(rgba(255,255,255,.14) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.14) 1px,transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(circle at 50% 30%,#000 0%,transparent 72%);
+    -webkit-mask-image:radial-gradient(circle at 50% 30%,#000 0%,transparent 72%);}
+
+  .wrap{position:relative;z-index:2;max-width:680px;margin:0 auto;padding:56px 22px 80px}
+
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--muted);border:1px solid var(--line);
+    border-radius:999px;padding:7px 14px;background:rgba(255,255,255,.03)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);
+    box-shadow:0 0 0 0 rgba(62,240,224,.7);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(62,240,224,.55)}70%{box-shadow:0 0 0 11px rgba(62,240,224,0)}100%{box-shadow:0 0 0 0 rgba(62,240,224,0)}}
+
+  h1{font-size:clamp(34px,7vw,52px);line-height:1.05;letter-spacing:-.03em;margin:26px 0 16px;font-weight:800}
+  h1 .grad{background:linear-gradient(96deg,var(--cyan),var(--violet) 52%,var(--magenta));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{font-size:16.5px;color:var(--muted);margin:0 0 8px;max-width:52ch}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 34px}
+  .chip{font-size:12.5px;color:#cfd6ff;border:1px solid var(--line);border-radius:999px;
+    padding:7px 13px;background:rgba(255,255,255,.03)}
+
+  .card{position:relative;border-radius:20px;padding:26px 24px;
+    background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.025));
+    border:1px solid var(--line);
+    box-shadow:0 30px 80px -40px rgba(62,240,224,.35),0 10px 40px -20px rgba(139,92,246,.4)}
+  .card::before{content:"";position:absolute;inset:-1px;border-radius:21px;padding:1px;
+    background:linear-gradient(130deg,rgba(62,240,224,.55),rgba(139,92,246,.15) 40%,rgba(255,78,205,.45));
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+
+  .row{display:grid;gap:14px;grid-template-columns:1fr}
+  @media(min-width:560px){ .row.two{grid-template-columns:1fr 1fr} }
+
+  label{display:block;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+    color:#9aa3cc;margin:0 0 6px}
+  .opt{text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+  input,textarea,select{width:100%;font:inherit;font-size:16px;color:var(--fg);
+    background:rgba(8,10,20,.72);border:1px solid rgba(255,255,255,.14);border-radius:11px;
+    padding:13px 14px;transition:border-color .15s,box-shadow .15s}
+  input::placeholder,textarea::placeholder{color:#5d6688}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:rgba(62,240,224,.7);
+    box-shadow:0 0 0 3px rgba(62,240,224,.14)}
+  textarea{min-height:104px;resize:vertical}
+  .field{margin-bottom:16px}
+
+  button{width:100%;font:inherit;font-size:16px;font-weight:700;letter-spacing:.01em;
+    color:#04120f;border:0;border-radius:12px;padding:16px 20px;cursor:pointer;margin-top:6px;
+    background:linear-gradient(96deg,var(--cyan),#63e6c8 55%,var(--violet));
+    transition:transform .08s,filter .15s}
+  button:hover{filter:brightness(1.07)}
+  button:active{transform:translateY(1px)}
+  button:disabled{filter:grayscale(.5) brightness(.8);cursor:progress}
+
+  .err{display:none;border:1px solid rgba(255,107,129,.45);background:rgba(255,107,129,.09);
+    color:#ffc2ca;border-radius:11px;padding:12px 14px;font-size:14px;margin-bottom:16px}
+  .err.on{display:block}
+
+  .done{display:none;text-align:center;padding:14px 4px 6px}
+  .done.on{display:block}
+  .ring{width:62px;height:62px;border-radius:50%;margin:0 auto 18px;display:flex;
+    align-items:center;justify-content:center;font-size:27px;
+    background:radial-gradient(circle,rgba(62,240,224,.22),transparent 70%);
+    border:1px solid rgba(62,240,224,.55);color:var(--cyan)}
+  .done h2{font-size:22px;margin:0 0 8px}
+  .done p{margin:0 auto 6px;color:var(--muted);font-size:15px;max-width:42ch}
+  .ref{display:inline-block;margin-top:16px;font-family:ui-monospace,Menlo,monospace;font-size:13.5px;
+    background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:9px;
+    padding:8px 13px;color:#cfd6ff}
+
+  .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+  footer{margin-top:34px;text-align:center;font-size:12.5px;color:#6b7396;line-height:1.7}
+  footer b{color:#a8b0d8;font-weight:600}
+</style>
+</head>
+<body>
+<div class="aurora"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+<div class="grid"></div>
+
+<div class="wrap">
+  <span class="eyebrow"><span class="dot"></span>TRS Strategy Partners</span>
+
+  <h1>Run the parts<br><span class="grad">you don't have time for.</span></h1>
+  <p class="lede">Tell us what's slipping. We'll show you what we'd take off your plate — and what it would look like running without you.</p>
+
+  <div class="chips">
+    <span class="chip">Enquiries answered</span>
+    <span class="chip">Quotes built</span>
+    <span class="chip">Follow-ups chased</span>
+    <span class="chip">You get found</span>
+  </div>
+
+  <div class="card">
+    <div class="err" id="err" role="alert"></div>
+
+    <form id="f" novalidate autocomplete="on">
+      <div class="row two">
+        <div class="field">
+          <label for="name">Your name</label>
+          <input id="name" name="name" type="text" autocomplete="name" maxlength="120" placeholder="First and last">
+        </div>
+        <div class="field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="(401) 555-0123">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="160" placeholder="you@yourbusiness.com">
+      </div>
+
+      <div class="row two">
+        <div class="field">
+          <label for="company">Business name</label>
+          <input id="company" name="company" type="text" autocomplete="organization" maxlength="140" placeholder="Your company">
+        </div>
+        <div class="field">
+          <label for="trade">What do you do?</label>
+          <select id="trade" name="trade">
+            <option value="excavation">Excavation</option>
+            <option value="landscaping">Landscaping</option>
+            <option value="paving">Paving</option>
+            <option value="construction">Construction</option>
+            <option value="cleaning">Cleaning</option>
+            <option value="property">Property services</option>
+            <option value="other">Something else</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="message">What's slipping right now? <span class="opt">(optional)</span></label>
+        <textarea id="message" name="message" maxlength="4000" placeholder="For example: calls come in while I'm on a machine, and I don't get back to people until the evening. Quotes take me days to send."></textarea>
+      </div>
+
+      <div class="trap" aria-hidden="true">
+        <label for="website_url">Website</label>
+        <input id="website_url" name="website_url" type="text" tabindex="-1" autocomplete="off">
+      </div>
+
+      <button type="submit" id="go">Start the conversation</button>
+    </form>
+
+    <div class="done" id="done">
+      <div class="ring">✓</div>
+      <h2>That's with us</h2>
+      <p id="doneMsg">We'll come back to you within one working day — usually sooner.</p>
+      <p class="ref" id="ref"></p>
+    </div>
+  </div>
+
+  <footer>
+    <p><b>TRS Strategy Partners</b> — the parts of your business you don't have time for.</p>
+    <p>Your details are used only to reply to this enquiry.</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var SUPABASE_URL = "https://bcdrcbtfjafygypegrwy.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_H_ZpM_d0gEm-QNNDOI9ZIQ_KqAyEMkS";
+  var BUSINESS_SLUG = "trs-advanced";
+  var RPC = SUPABASE_URL + "/rest/v1/rpc/submit_enquiry";
+
+  var form = document.getElementById("f");
+  var errBox = document.getElementById("err");
+  var goBtn = document.getElementById("go");
+  var doneEl = document.getElementById("done");
+  var loadedAt = Date.now();
+
+  function showError(m){ errBox.textContent=m; errBox.classList.add("on");
+    errBox.scrollIntoView({behavior:"smooth",block:"center"}); }
+  function clearError(){ errBox.classList.remove("on"); }
+  function digits(s){ return String(s||"").replace(/[^0-9]/g,""); }
+
+  function validate(){
+    if (form.name.value.trim().length < 2) return "Please tell us your name.";
+    if (digits(form.phone.value).length < 10) return "Please give us a phone number we can reach you on.";
+    if (!form.email.value.trim()) return "Please add an email address.";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.value.trim())) return "That email address doesn't look quite right.";
+    return null;
+  }
+
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    clearError();
+    if (form.website_url.value) return;
+    if (Date.now() - loadedAt < 2500) {
+      showError("That was very quick — please take a moment and try again."); return;
+    }
+    var problem = validate();
+    if (problem) { showError(problem); return; }
+
+    goBtn.disabled = true;
+    goBtn.textContent = "Sending…";
+
+    var msg = form.message.value.trim();
+    var company = form.company.value.trim();
+    var trade = form.trade.value;
+    var combined = [];
+    if (company) combined.push("Business: " + company);
+    if (trade) combined.push("Trade: " + trade);
+    if (msg) combined.push(msg);
+
+    var payload = {
+      p_business_slug: BUSINESS_SLUG,
+      p_name: form.name.value.trim(),
+      p_phone: form.phone.value.trim(),
+      p_email: form.email.value.trim() || null,
+      p_address: null, p_city: null, p_state: null, p_postal: null,
+      p_message: combined.join("\n") || null
+    };
+
+    fetch(RPC, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY,
+                 "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
+    .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function(res){
+      if (!res || res.ok !== true) throw new Error((res && res.error) || "We couldn't send that just now.");
+      form.style.display = "none";
+      doneEl.classList.add("on");
+      if (res.reference && res.reference !== "ALREADY-RECEIVED") {
+        document.getElementById("ref").textContent = "Reference " + res.reference;
+      } else {
+        document.getElementById("doneMsg").textContent =
+          "We already had your message — no need to send it twice. We'll be in touch.";
+      }
+      window.scrollTo({top:0,behavior:"smooth"});
+    })
+    .catch(function(e){
+      showError("Something went wrong sending that. Please try again, or email trsstrategypartners@gmail.com.");
+      goBtn.disabled = false; goBtn.textContent = "Start the conversation";
+      if (window.console) console.error(e);
+    });
+  });
+})();
+</script>
+</body>
+</html>
