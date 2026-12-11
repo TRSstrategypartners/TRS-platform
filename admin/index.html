@@ -735,10 +735,10 @@ function render(){
 
 var RCP_FIELDS = [
   {k:"provider",        l:"Voice provider",     t:"select", o:["","synthflow","vapi","retell","twilio","other"]},
-  {k:"phone_number",    l:"Phone number",       t:"text",   p:"+1 401 555 0123"},
-  {k:"voice_id",        l:"Voice ID",           t:"text",   p:"provider voice reference"},
-  {k:"handoff_number",  l:"Hand off to",        t:"text",   p:"+1 401 555 0199"},
-  {k:"webhook_url",     l:"Webhook URL",        t:"text",   p:"paste this into the provider"}
+  {k:"phone_number",    l:"Their business number", t:"text", p:"+1 401 555 0123 — the number customers call"},
+  {k:"voice_id",        l:"Voice ID",              t:"text", p:"the voice you picked in the provider"},
+  {k:"handoff_number",  l:"Transfer to a person",  t:"text", p:"+1 401 555 0199 — who takes the call when the AI steps aside"},
+  {k:"webhook_url",     l:"Webhook URL",           t:"text", p:"paste this into the voice provider"}
 ];
 
 async function loadReceptionist(){
@@ -792,9 +792,11 @@ function renderReceptionist(bizList, settings){
           '<small>'+(on ? "In service" : "Switched off")+' · '+
           (ready ? "ready to connect" : "needs "+missing.join(", "))+'</small></div>'+
         '<button data-rcp-toggle="'+b.id+'" data-on="'+(on?"1":"0")+'" '+
-          'style="padding:9px 18px;font-size:13px;font-weight:600;border-radius:8px;border:1px solid '+
-          (on?"var(--good)":"var(--line)")+';background:'+(on?"var(--good)":"#fff")+';color:'+
-          (on?"#fff":"var(--ink-2)")+'">'+(on?"ON":"OFF")+'</button>'+
+          'style="padding:10px 20px;font-size:13px;font-weight:700;letter-spacing:.04em;'+
+          'border-radius:8px;min-width:82px;cursor:pointer;border:1px solid '+
+          (on?"#2ee6a8":"rgba(255,255,255,.34)")+';'+
+          'background:'+(on?"#2ee6a8":"rgba(255,255,255,.06)")+';'+
+          'color:'+(on?"#04170f":"#ffffff")+'">'+(on?"ON":"OFF")+'</button>'+
       '</div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">'+fields+'</div>'+
       '<div style="margin-top:12px;display:flex;gap:8px;align-items:center">'+
