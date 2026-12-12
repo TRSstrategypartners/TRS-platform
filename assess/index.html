@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Business Check-Up — TRS Strategy Partners</title>
+<meta name="description" content="Ten questions about how your business runs. You get a scored read on where the leaks are, and which part of your operation to fix first.">
+<style>
+  :root{
+    --ink:#05070d; --panel:#0e1220; --panel2:#141a2b; --fg:#eef2ff;
+    --muted:#8b94ad; --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.18);
+    --cyan:#22d3ee; --violet:#8b5cf6; --magenta:#e879f9; --good:#2ee6a8; --warn:#ffb020; --bad:#ff4d5e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--ink);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  body{min-height:100vh;position:relative;overflow-x:hidden}
+  .aur{position:fixed;border-radius:50%;filter:blur(90px);opacity:.45;pointer-events:none;z-index:0}
+  .a1{width:520px;height:520px;background:var(--cyan);top:-180px;left:-140px;animation:dr 22s ease-in-out infinite}
+  .a2{width:460px;height:460px;background:var(--violet);top:18%;right:-160px;animation:dr 28s ease-in-out infinite reverse}
+  .a3{width:420px;height:420px;background:var(--magenta);bottom:-200px;left:26%;animation:dr 34s ease-in-out infinite}
+  @keyframes dr{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(40px,-30px) scale(1.12)}}
+  .grid{position:fixed;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 78%)}
+  .wrap{position:relative;z-index:2;max-width:720px;margin:0 auto;padding:44px 20px 80px}
+  .badge{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);border:1px solid var(--line2);
+    border-radius:99px;padding:7px 14px;background:rgba(255,255,255,.03)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--good);
+    box-shadow:0 0 0 0 rgba(46,230,168,.7);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(46,230,168,.55)}70%{box-shadow:0 0 0 9px rgba(46,230,168,0)}100%{box-shadow:0 0 0 0 rgba(46,230,168,0)}}
+  h1{font-size:clamp(28px,6vw,42px);line-height:1.08;letter-spacing:-.025em;margin:20px 0 14px;font-weight:800;
+    background:linear-gradient(96deg,#fff 8%,var(--cyan) 46%,var(--violet) 74%,var(--magenta) 100%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .lede{color:var(--muted);font-size:16.5px;line-height:1.6;max-width:56ch;margin:0 0 26px}
+  .card{position:relative;border-radius:20px;padding:1px;
+    background:linear-gradient(140deg,rgba(34,211,238,.55),rgba(139,92,246,.35),rgba(232,121,249,.5));
+    box-shadow:0 24px 70px -30px rgba(139,92,246,.55)}
+  .card-in{background:linear-gradient(180deg,#0b1020,#080c17);border-radius:19px;padding:26px 22px}
+  .q{padding:18px 0;border-bottom:1px solid var(--line)}
+  .q:last-of-type{border-bottom:0}
+  .qn{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin:0 0 7px}
+  .qt{font-size:15.5px;font-weight:600;margin:0 0 12px;line-height:1.4}
+  .opts{display:grid;gap:8px}
+  .opt{display:flex;align-items:flex-start;gap:11px;padding:12px 14px;border:1px solid var(--line);
+    border-radius:11px;cursor:pointer;transition:.14s;background:rgba(255,255,255,.02);font-size:14px;line-height:1.4}
+  .opt:hover{border-color:var(--line2);background:rgba(255,255,255,.05)}
+  .opt input{position:absolute;opacity:0;pointer-events:none}
+  .opt .box{flex:0 0 17px;width:17px;height:17px;border-radius:5px;border:1.5px solid var(--line2);margin-top:1px;
+    display:flex;align-items:center;justify-content:center;transition:.14s}
+  .opt .box::after{content:"";width:8px;height:8px;border-radius:2px;background:var(--cyan);
+    transform:scale(0);transition:.14s}
+  .opt input:checked ~ .box{border-color:var(--cyan);background:rgba(34,211,238,.12)}
+  .opt input:checked ~ .box::after{transform:scale(1)}
+  .opt input:checked ~ .txt{color:#fff}
+  .opt:has(input:checked){border-color:rgba(34,211,238,.55);background:rgba(34,211,238,.07)}
+  .txt{color:#c9d2e8}
+  label.f{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted);margin:0 0 6px}
+  input[type=text],input[type=email],input[type=tel],textarea{
+    width:100%;background:#070b14;border:1px solid var(--line2);color:var(--fg);
+    border-radius:10px;padding:11px 13px;font:inherit;font-size:15px}
+  input:focus,textarea:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.14)}
+  .row2{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  @media(max-width:520px){.row2{grid-template-columns:1fr}}
+  button{width:100%;margin-top:22px;padding:15px 20px;border:0;border-radius:12px;cursor:pointer;
+    font:inherit;font-size:16px;font-weight:700;color:#04121a;
+    background:linear-gradient(96deg,var(--cyan),var(--violet));transition:.15s}
+  button:hover{filter:brightness(1.1)}
+  button:disabled{opacity:.55;cursor:progress}
+  .err{display:none;margin:0 0 16px;padding:12px 14px;border-radius:10px;
+    background:rgba(255,77,94,.1);border:1px solid rgba(255,77,94,.35);color:#ffb3ba;font-size:14px}
+  .err.on{display:block}
+  .done{display:none;text-align:center;padding:16px 4px}
+  .done.on{display:block}
+  .tick{width:58px;height:58px;border-radius:50%;margin:0 auto 16px;display:flex;align-items:center;
+    justify-content:center;font-size:27px;background:rgba(46,230,168,.12);color:var(--good);
+    border:1px solid rgba(46,230,168,.4)}
+  .done h2{font-size:22px;margin:0 0 10px}
+  .done p{color:var(--muted);font-size:15px;line-height:1.6;margin:0 auto 8px;max-width:44ch}
+  .ref{display:inline-block;margin-top:14px;font-family:ui-monospace,Menlo,monospace;font-size:14px;
+    background:rgba(255,255,255,.06);border:1px solid var(--line2);border-radius:8px;padding:7px 13px}
+  footer{margin-top:26px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.7}
+  .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+</style>
+</head>
+<body>
+<div class="aur a1"></div><div class="aur a2"></div><div class="aur a3"></div>
+<div class="grid"></div>
+
+<div class="wrap">
+  <span class="badge"><span class="dot"></span>TRS Strategy Partners</span>
+  <h1>Ten questions. One honest read on your business.</h1>
+  <p class="lede">Answer as things actually are, not as you'd like them to be. You'll get a scored picture of where your business leaks — and which part of it to fix first.</p>
+
+  <div class="card"><div class="card-in">
+    <div class="err" id="err" role="alert"></div>
+
+    <form id="f" novalidate>
+      <div class="row2" style="margin-bottom:18px">
+        <div><label class="f" for="pn">Your name</label>
+          <input id="pn" type="text" autocomplete="name" placeholder="First and last" required></div>
+        <div><label class="f" for="tr">Trade</label>
+          <input id="tr" type="text" placeholder="Excavation, landscaping, plumbing…"></div>
+      </div>
+      <div class="row2" style="margin-bottom:6px">
+        <div><label class="f" for="em">Email</label>
+          <input id="em" type="email" autocomplete="email" placeholder="you@business.com"></div>
+        <div><label class="f" for="ph">Phone</label>
+          <input id="ph" type="tel" autocomplete="tel" placeholder="(401) 555-0123"></div>
+      </div>
+
+      <div id="qs"></div>
+
+      <div class="hp"><label for="hp1">Company</label><input id="hp1" type="text" tabindex="-1" autocomplete="off"></div>
+
+      <button type="submit" id="go">See my results</button>
+    </form>
+
+    <div class="done" id="done">
+      <div class="tick">✓</div>
+      <h2>Got it — thank you</h2>
+      <p>Your answers are with us. We'll come back to you with what they show and what we'd fix first.</p>
+      <p class="ref" id="ref"></p>
+    </div>
+  </div></div>
+
+  <footer>Your answers are used only to prepare your assessment.<br>No sales list, no sharing.</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var SUPABASE_URL = "https://bcdrcbtfjafygypegrwy.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_H_ZpM_d0gEm-QNNDOI9ZIQ_KqAyEMkS";
+  var RPC = SUPABASE_URL + "/rest/v1/rpc/submit_assessment";
+
+  // Each option carries its score. 0 = working, 3 = broken.
+  var QS = [
+    {k:"q1", t:"How do enquiries reach you today?",
+     o:[["Phone, and I answer it",0],["Phone and messages, but it's scattered",2],["Facebook or word of mouth only",3],["I don't really have a steady way in",3]]},
+    {k:"q2", t:"What happens when you miss a call?",
+     o:[["Someone calls them back the same day",0],["Some get called back",2],["Nothing — it rings out and that's that",3],["I don't know how many I miss",3]]},
+    {k:"q3", t:"When a new enquiry comes in, how long until someone replies?",
+     o:[["Within the hour",0],["Same day",1],["Next day",2],["Whenever I get to it",3]]},
+    {k:"q4", t:"How many quotes do you send a month, and how many turn into jobs?",
+     o:[["I send them and I chase the quiet ones",0],["I send them but don't chase",2],["Quotes take me too long to produce",3],["I don't keep count",3]]},
+    {k:"q5", t:"Do you know what each job actually cost you — labour, material, fuel?",
+     o:[["Yes, properly, per job",0],["Roughly",2],["No idea",3]]},
+    {k:"q6", t:"How do you work out a price?",
+     o:[["Cost plus a margin I know",0],["What the last one cost me",2],["Gut feel",3],["Whatever the market seems to pay",3]]},
+    {k:"q7", t:"What eats the most time in your week?",
+     o:[["Nothing major — I've got it handled",0],["Quoting and paperwork",2],["Chasing people and returning calls",2],["I genuinely have no time at all",3]]},
+    {k:"q8", t:"Where do you show up online?",
+     o:[["Website and a Google listing, both current",0],["A Facebook page",2],["Listed somewhere but out of date",2],["Nowhere",3]]},
+    {k:"q9", t:"How many past customers do you have, and could you reach them again?",
+     o:[["A list, and I've contacted them",0],["I have details but never use them",2],["I'd have to dig through my phone",3],["No list at all",3]]},
+    {k:"q10", t:"If this works, what's different in 90 days?",
+     o:[["More revenue",3],["Less time working",3],["Better jobs, not just more",3],["I'd stop losing work I should be winning",3]], free:true}
+  ];
+
+  var form = document.getElementById("f"), err = document.getElementById("err");
+  var go = document.getElementById("go"), done = document.getElementById("done");
+  var loadedAt = Date.now();
+  var answered = {};
+
+  // q10 is qualitative: it sets the scoreboard, it does not score.
+  var box = document.getElementById("qs");
+  box.innerHTML = QS.map(function(q, i){
+    var opts = q.o.map(function(o, j){
+      return '<label class="opt"><input type="radio" name="'+q.k+'" value="'+o[1]+'"'+
+        (q.free?' data-free="1"':'')+'>'+
+        '<span class="box"></span><span class="txt">'+o[0]+'</span></label>';
+    }).join("");
+    return '<div class="q"><p class="qn">Question '+(i+1)+'</p><p class="qt">'+q.t+'</p>'+
+      '<div class="opts">'+opts+'</div></div>';
+  }).join("");
+
+  form.addEventListener("change", function(e){
+    if(e.target.name) answered[e.target.name] = true;
+  });
+
+  function showError(m){
+    err.textContent = m; err.classList.add("on");
+    err.scrollIntoView({behavior:"smooth", block:"center"});
+  }
+
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    err.classList.remove("on");
+
+    if(form.hp1.value) return;
+    if(Date.now() - loadedAt < 3000){ showError("That was very quick — take a moment and try again."); return; }
+
+    var name = document.getElementById("pn").value.trim();
+    if(name.length < 2){ showError("Please tell us your name."); return; }
+
+    var answers = {}, missing = [];
+    QS.forEach(function(q){
+      var el = form.querySelector('input[name="'+q.k+'"]:checked');
+      if(!el){ missing.push(q.k); return; }
+      answers[q.k] = parseInt(el.value, 10);
+    });
+    if(missing.length){ showError("Please answer every question — "+missing.length+" still blank."); return; }
+
+    go.disabled = true; go.textContent = "Working it out…";
+
+    fetch(RPC, {
+      method:"POST",
+      headers:{ "apikey":SUPABASE_KEY, "Authorization":"Bearer "+SUPABASE_KEY, "Content-Type":"application/json" },
+      body: JSON.stringify({
+        p_prospect_name: name,
+        p_contact_email: document.getElementById("em").value.trim() || null,
+        p_contact_phone: document.getElementById("ph").value.trim() || null,
+        p_trade: document.getElementById("tr").value.trim() || null,
+        p_answers: answers
+      })
+    })
+    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(function(res){
+      if(!res || res.ok !== true) throw new Error((res && res.error) || "Could not send that.");
+      form.style.display = "none";
+      done.classList.add("on");
+      document.getElementById("ref").textContent = "Reference "+res.reference;
+      window.scrollTo({top:0, behavior:"smooth"});
+    })
+    .catch(function(e){
+      showError("Something went wrong sending that. Please try again.");
+      go.disabled = false; go.textContent = "See my results";
+      if(window.console) console.error(e);
+    });
+  });
+})();
+</script>
+</body>
+</html>
