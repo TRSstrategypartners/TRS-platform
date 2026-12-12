@@ -283,6 +283,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         <button data-p="clients">Clients</button>
         <button data-p="forms">Forms</button>
         <button data-p="receptionist">Receptionist</button>
+        <button data-p="assess">Assessment</button>
         <button data-p="directors">Directors</button>
         <button data-p="leads">Leads</button>
         <button data-p="approvals">Approvals</button>
@@ -344,6 +345,17 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
     </div>
 
     <!-- RECEPTIONIST -->
+    <!-- ASSESSMENT -->
+    <div class="page" id="p-assess">
+      <div class="phead">
+        <div><h2>Assessment</h2>
+        <div class="s">Ten questions that decide which agent to deploy first.</div></div>
+        <button data-assess-new="1" style="padding:9px 16px;font-size:13px">New assessment</button>
+      </div>
+      <div class="rows" id="assessRows"></div>
+      <div id="assessForm" style="display:none"></div>
+    </div>
+
     <div class="page" id="p-receptionist">
       <div class="phead">
         <div><h2>Receptionist</h2>
@@ -733,6 +745,137 @@ function render(){
   }
 }
 
+
+/* ---------- baseline assessment ---------- */
+var AQ = [
+  {k:"q1", t:"How do enquiries reach you today?",
+   o:[["Phone, and I answer it",0],["Phone and messages, scattered",2],["Facebook or word of mouth only",3],["No steady way in",3]]},
+  {k:"q2", t:"What happens when you miss a call?",
+   o:[["Called back the same day",0],["Some get called back",2],["Nothing happens",3],["I don't know how many I miss",3]]},
+  {k:"q3", t:"How long until someone replies to a new enquiry?",
+   o:[["Within the hour",0],["Same day",1],["Next day",2],["Whenever I get to it",3]]},
+  {k:"q4", t:"Quotes sent a month, and how many turn into jobs?",
+   o:[["Sent and chased",0],["Sent, not chased",2],["Too slow to produce",3],["Don't keep count",3]]},
+  {k:"q5", t:"Do you know what each job cost you?",
+   o:[["Yes, per job",0],["Roughly",2],["No idea",3]]},
+  {k:"q6", t:"How do you work out a price?",
+   o:[["Cost plus a known margin",0],["What the last one cost",2],["Gut feel",3],["Whatever the market pays",3]]},
+  {k:"q7", t:"What eats the most time in your week?",
+   o:[["Nothing major",0],["Quoting and paperwork",2],["Chasing and returning calls",2],["No time at all",3]]},
+  {k:"q8", t:"Where do you show up online?",
+   o:[["Website and Google listing, current",0],["A Facebook page",2],["Listed but out of date",2],["Nowhere",3]]},
+  {k:"q9", t:"Past customers — could you reach them again?",
+   o:[["A list, and I've contacted them",0],["Have details, never use them",2],["Would dig through my phone",3],["No list",3]]},
+  {k:"q10", t:"If this works, what's different in 90 days?",
+   o:[["More revenue",3],["Less time working",3],["Better jobs, not just more",3],["Stop losing work I should win",3]]}
+];
+
+async function loadAssessments(){
+  var el = $("assessRows");
+  el.innerHTML = '<div class="empty"><div class="ic"><span class="spin"></span></div><p>Reading…</p></div>';
+  try{
+    var list = await rows("baseline_assessments", "select=*&order=created_at.desc&limit=50");
+    renderAssessments(list || []);
+  }catch(e){
+    el.innerHTML = '<div class="empty"><div class="ic">!</div><h4>Could not load</h4><p>'+esc(e.message||"error")+'</p></div>';
+  }
+}
+
+function renderAssessments(list){
+  var el = $("assessRows");
+  if(!list.length){
+    el.innerHTML = emptyBox("◎","No assessments yet","Click New assessment, or send someone the link below.");
+    return;
+  }
+  el.innerHTML = list.map(function(a){
+    var order = a.deployment_order || [];
+    var top = order[0] || null;
+    var when = (a.created_at||"").slice(0,10);
+    return '<div class="rowitem" style="padding:16px">'+
+      '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline">'+
+        '<div><div class="t">'+esc(a.prospect_name||"Unnamed")+(a.trade?' · '+esc(a.trade):'')+'</div>'+
+        '<small>'+esc(when)+' · '+(a.origin==='link'?'from the link':'from the dashboard')+'</small></div>'+
+        '<div style="text-align:right">'+
+          (top?'<div style="font-size:13px;font-weight:700;color:var(--good)">'+esc(top.agent)+'</div>'+
+               '<small>deploy first · '+top.score+' pts</small>':'<small>nothing flagged</small>')+
+        '</div>'+
+      '</div>'+
+      (order.length>1?'<div style="margin-top:10px;font-size:12px;color:var(--muted)">then: '+
+        order.slice(1).map(function(o){ return esc(o.agent)+' ('+o.score+')'; }).join(' · ')+'</div>':'')+
+    '</div>';
+  }).join("");
+}
+
+function newAssessment(){
+  var box = $("assessForm");
+  box.style.display = "block";
+  box.innerHTML =
+    '<div class="rowitem" style="padding:18px;margin-top:14px">'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">'+
+      '<div><label style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Name</label>'+
+        '<input id="asName" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit"></div>'+
+      '<div><label style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Trade</label>'+
+        '<input id="asTrade" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit"></div>'+
+    '</div>'+
+    AQ.map(function(q,i){
+      return '<div style="padding:12px 0;border-top:1px solid var(--line)">'+
+        '<div style="font-size:11px;color:var(--cyan);letter-spacing:.1em;text-transform:uppercase">Question '+(i+1)+'</div>'+
+        '<div style="font-weight:600;margin:4px 0 8px;font-size:14px">'+esc(q.t)+'</div>'+
+        q.o.map(function(o,j){
+          return '<label style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:13px;color:var(--muted)">'+
+            '<input type="radio" name="as_'+q.k+'" value="'+o[1]+'">'+esc(o[0])+'</label>';
+        }).join("")+
+      '</div>';
+    }).join("")+
+    '<div style="margin-top:14px;display:flex;gap:8px;align-items:center">'+
+      '<button data-assess-save="1" style="padding:9px 16px;font-size:13px">Save and score</button>'+
+      '<span id="asMsg" style="font-size:12px;color:var(--muted)"></span></div>'+
+    '</div>';
+  box.scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+async function saveAssessment(btn){
+  var msg = $("asMsg");
+  var name = ($("asName").value||"").trim();
+  if(name.length<2){ if(msg) msg.textContent="Name is required"; return; }
+  var answers = {}, missing = 0;
+  AQ.forEach(function(q){
+    var el = document.querySelector('input[name="as_'+q.k+'"]:checked');
+    if(!el){ missing++; return; }
+    answers[q.k] = parseInt(el.value,10);
+  });
+  if(missing){ if(msg) msg.textContent = missing+" questions still blank"; return; }
+
+  btn.disabled = true; if(msg) msg.textContent = "Scoring…";
+  try{
+    var sc = await rest("rpc/score_assessment", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ p_answers: answers })
+    });
+    var r = (sc.data && sc.data[0]) || sc.data || {};
+    await rest("baseline_assessments", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "Prefer":"return=minimal" },
+      body: JSON.stringify({
+        prospect_name: name,
+        trade: ($("asTrade").value||"").trim() || null,
+        answers: answers,
+        scores: r.agent_scores || {},
+        agent_scores: r.agent_scores || {},
+        recommended_agent: r.recommended_agent || null,
+        deployment_order: r.deployment_order || [],
+        origin: "dashboard"
+      })
+    });
+    $("assessForm").style.display = "none";
+    $("assessForm").innerHTML = "";
+    await loadAssessments();
+  }catch(e){
+    if(msg) msg.textContent = "Could not save: "+((e.body&&e.body.message)||e.message);
+  }finally{ btn.disabled = false; }
+}
+
 var RCP_FIELDS = [
   {k:"provider",        l:"Voice provider",     t:"select", o:["","synthflow","vapi","retell","twilio","other"]},
   {k:"phone_number",    l:"Their business number", t:"text", p:"+1 401 555 0123 — the number customers call"},
@@ -1042,6 +1185,7 @@ $("nav").addEventListener("click", function(e){
   // Settings reads its own data, so it only loads when opened.
   if(id === "settings"){ loadSettings(); }
   if(id === "receptionist"){ loadReceptionist(); }
+  if(id === "assess"){ loadAssessments(); }
 });
 
 
@@ -1107,6 +1251,10 @@ async function createClient(){
 }
 document.addEventListener("click", function(e){
   if(e.target && e.target.id === "ncGo"){ createClient(); }
+  var an = e.target && e.target.closest ? e.target.closest("[data-assess-new]") : null;
+  if(an){ newAssessment(); return; }
+  var asv = e.target && e.target.closest ? e.target.closest("[data-assess-save]") : null;
+  if(asv){ saveAssessment(asv); return; }
   var tg = e.target && e.target.closest ? e.target.closest("[data-rcp-toggle]") : null;
   if(tg){ toggleReceptionist(tg.getAttribute("data-rcp-toggle"), tg.getAttribute("data-on")!=="1"); return; }
   var sv = e.target && e.target.closest ? e.target.closest("[data-rcp-save]") : null;
