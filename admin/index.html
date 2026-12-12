@@ -1902,7 +1902,9 @@ async function loadQuotes(){
     var biz  = await rows("businesses","select=id,name,slug&status=eq.active&order=name.asc");
     var est  = await rows("estimates","select=id,number,status,total,created_at,business_id&deleted_at=is.null&order=created_at.desc&limit=50");
     var cus  = await rows("customers","select=id,name,phone,email,business_id&deleted_at=is.null&order=name.asc");
-    var svc  = await rows("service_types","select=id,name&order=name.asc");
+    // Job-priced work is quoted after a site visit, so it is not offered here.
+  // The database refuses it too; this keeps it out of the list entirely.
+  var svc  = await rows("service_types","select=id,name,unit&unit=neq.job&order=name.asc");
 
     Q.biz = biz||[]; Q.rows = est||[]; Q.custs = cus||[]; Q.svcs = svc||[];
 
@@ -1987,7 +1989,7 @@ async function previewQuote(){
   var btn=$("qPreview"); btn.disabled=true; btn.textContent="Pricing…";
   try{
     var r = await rest("rpc/preview_quote",{method:"POST",body:JSON.stringify({
-      p_slug:slug, p_service_type:svc, p_quantity:qty })});
+      p_business_slug:slug, p_service_type_id:svc, p_quantity:qty, p_tax_rate:tax })});
     var d=r.data, lines=d.lines||[], sub=Number(d.subtotal||0);
     var taxAmt=Math.round(sub*tax*100)/100;
     Q.preview={qty:qty,tax:tax,cust:cust,svc:svc,slug:slug};
