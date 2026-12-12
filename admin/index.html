@@ -145,6 +145,11 @@ select:focus{border-color:rgba(91,140,255,.7);box-shadow:0 0 0 3px rgba(91,140,2
 .kpi.zero .v{color:var(--dim2)}
 
 .sec{margin-bottom:26px}
+/* Overview: main column + approvals sidebar on wide screens. */
+.ovwrap{display:grid;gap:22px;grid-template-columns:1fr}
+@media(min-width:1000px){ .ovwrap{grid-template-columns:minmax(0,1fr) 330px;align-items:start} }
+.ovside{position:sticky;top:18px}
+@media(max-width:999px){ .ovside{position:static} }
 .sec h3{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg);
   margin:0 0 11px;font-weight:800;display:flex;align-items:center;gap:9px}
 .sec h3::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--grad)}
@@ -313,6 +318,8 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       </div>
       <div id="setupBox"></div>
       <div class="grid" id="kpis"></div>
+      <div class="ovwrap">
+        <div class="ovmain">
       <div class="sec">
         <h3>Directors</h3>
         <div class="dirs" id="dirMini"></div>
@@ -356,9 +363,13 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         </div>
       </div>
 
+        </div>
+        <aside class="ovside">
       <div class="sec">
         <h3>Needs your approval</h3>
         <div class="rows" id="apprMini"></div>
+      </div>
+        </aside>
       </div>
     </div>
 
