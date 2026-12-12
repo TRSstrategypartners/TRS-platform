@@ -1,1 +1,97 @@
-backup.yml
+name: Database backup
+
+# Nightly dump of the TRS database, kept as a downloadable artifact.
+# Nothing here touches the live database except reading from it.
+
+on:
+  schedule:
+    # 07:17 UTC daily. Off the hour on purpose: GitHub queues scheduled jobs
+    # heavily at :00 and they can be delayed or dropped.
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  dump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 17 client
+        # pg_dump must be the same major version or newer than the server.
+        # Supabase runs PostgreSQL 17, so the distro's 16 would refuse.
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] \
+            https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "${DB_URL:-}" ]; then
+            echo "::error::Secret SUPABASE_DB_URL is not set."
+            echo "Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          bash backup/scripts/dump.sh
+
+      - name: Verify the dump is complete
+        run: bash backup/scripts/verify-dump.sh
+
+      - name: Upload artifact (90 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: trs-backup-${{ github.run_number }}
+          path: backup/out/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Monthly archive (kept indefinitely as a release asset)
+        # A rolling 90-day window is not a backup strategy: if corruption
+        # starts in January and is noticed in April, every artifact is bad.
+        # One archive a month gives a point further back to return to.
+        if: github.event.schedule == '17 7 * * *'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DAY=$(date -u +%d)
+          if [ "$DAY" -le 1 ]; then
+            TAG="backup-$(date -u +%Y-%m)"
+            echo "Creating monthly archive $TAG"
+            gh release create "$TAG" \
+              backup/out/schema.sql backup/out/data.sql backup/out/manifest.txt \
+              --title "Monthly database archive $TAG" \
+              --notes "Automatic monthly archive of the TRS database." \
+              || echo "Release $TAG already exists — skipping."
+          else
+            echo "Not the 1st (day=$DAY) — no monthly archive today."
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Database backup"
+            echo ""
+            if [ -f backup/out/manifest.txt ]; then
+              echo '```'
+              head -20 backup/out/manifest.txt
+              echo '```'
+            else
+              echo "No manifest produced — the dump did not run."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
