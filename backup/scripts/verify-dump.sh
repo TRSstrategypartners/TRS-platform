@@ -8,6 +8,15 @@
 # ============================================================================
 set -euo pipefail
 
+# ── use PostgreSQL 17 tools, not the 16 that Ubuntu ships ───────────────────
+# Ubuntu 24.04 has postgresql-client-16 installed by default, and it sits
+# earlier on PATH than the 17 client the workflow installs. pg_dump refuses to
+# read a newer server, so a 16 client against this 17.12 database fails with
+# "aborting because of server version mismatch". Put 17 first.
+if [ -d /usr/lib/postgresql/17/bin ]; then
+  export PATH="/usr/lib/postgresql/17/bin:$PATH"
+fi
+
 OUT="${1:-backup/out}"
 fail=0
 
