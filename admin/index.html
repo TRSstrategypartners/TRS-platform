@@ -9,6 +9,11 @@
   --ink:#05070d; --panel:#0e1220; --panel2:#141a2b;
   --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.16);
   --fg:#eef1f8; --dim:#8b93ab; --dim2:#5f6780;
+  /* --muted, --acc and --cyan were referenced but never defined, so every
+     label using them rendered with an invalid colour and fell back to
+     whatever it inherited. Defined here as readable secondary text. */
+  --muted:#a9b2c9; --acc:#5b8cff; --cyan:#38d9f0;
+  color-scheme: dark;
   --blue:#5b8cff; --violet:#a855f7; --hot:#ff3d71;
   --good:#2ee6a8; --warn:#ffb020; --bad:#ff4d5e;
   --grad:linear-gradient(115deg,#5b8cff,#a855f7 48%,#ff3d71);
@@ -93,9 +98,17 @@ main{max-width:1180px;margin:0 auto;padding:26px 20px 80px}
 .phead .s{font-size:12.5px;color:var(--dim2);margin-top:4px}
 
 /* ── settings ─────────────────────────────────────────────────────────── */
-select{width:100%;background:#070a12;border:1px solid var(--line2);color:var(--fg);
-  border-radius:9px;padding:10px 11px;font:inherit;font-size:13px;outline:none}
+select{width:100%;background:#070a12;border:1px solid var(--line2);color:#ffffff;
+  border-radius:9px;padding:10px 11px;font:inherit;font-size:13px;outline:none;
+  color-scheme:dark;cursor:pointer}
 select:focus{border-color:rgba(91,140,255,.7);box-shadow:0 0 0 3px rgba(91,140,255,.14)}
+/* The open list is drawn by the OS, not by the page, so every option needs its
+   own background and colour or it renders white-on-white in a dark theme. */
+select option,
+select optgroup{background:#10162a;color:#ffffff;font-size:13px;padding:6px}
+select option:checked,
+select option:hover{background:#1c2a52;color:#ffffff}
+select option:disabled{color:#8b93ab}
 .setwrap{display:grid;gap:14px}
 .setcard{background:linear-gradient(170deg,var(--panel2),var(--panel));
   border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
