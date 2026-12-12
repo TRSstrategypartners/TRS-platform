@@ -992,37 +992,73 @@ function renderForms(list){
   var el = $("formRows");
   if(!el) return;
 
-  var rows = [
-    { label:"Aloha — homeowner enquiry",
-      use:"Aloha Excavation & Property Services. What a homeowner fills in.",
-      url:FORMS_BASE + "/" },
-    { label:"TRS — business enquiry",
-      use:"TRS Strategy Partners. A business owner asking what TRS can take off their plate.",
-      url:FORMS_BASE + "/trs/" }
+  // Every link the platform publishes, grouped by who it is for.
+  var groups = [
+    { name:"Customer-facing forms", note:"For the public. Filling one creates a lead and emails the alert address within a minute.",
+      rows:[
+        { label:"Aloha — homeowner enquiry",
+          who:"Homeowners",
+          does:"A homeowner asks for a quote. Asks what needs doing, where, and how to reach them. Lands in Aloha's leads, gets classified and area-checked.",
+          url:FORMS_BASE + "/" },
+        { label:"TRS — business enquiry",
+          who:"Business owners",
+          does:"A business owner says what is slipping in their business. Asks for trade and the specific problem. Lands in TRS's leads, not Aloha's.",
+          url:FORMS_BASE + "/trs/" }
+      ]},
+    { name:"Prospect tool", note:"Send this before you ever speak to a prospect. Their answers arrive already scored.",
+      rows:[
+        { label:"Business check-up — assessment",
+          who:"Prospects",
+          does:"Ten questions about how their business runs. Scored 0–3 each, then mapped to the six agents. The result tells you which agent to deploy first. Appears in the Assessment tab.",
+          url:FORMS_BASE + "/assess/" }
+      ]},
+    { name:"Your admin", note:"Never share these. Both need your login.",
+      rows:[
+        { label:"Command Center — dashboard",
+          who:"You only",
+          does:"Clients, leads, approvals, directors, receptionist switches, assessments and settings. Everything you operate the business from.",
+          url:FORMS_BASE + "/admin/" }
+      ]}
   ];
 
-  (list || []).forEach(function(b){
-    rows.push({
-      label: b.name + " — client form",
-      use: "White-label. Replace the name and colour in the link if you want it branded.",
+  // One white-label row per live client.
+  var clientRows = (list || []).map(function(b){
+    return {
+      label: b.name + " — white-label form",
+      who: "That client's customers",
+      does: "The same enquiry form, branded to the client. Change c= to route to a different business, n= for the name shown, a= for the accent colour.",
       url: FORMS_BASE + "/client/?c=" + encodeURIComponent(b.slug) + "&n=" + encodeURIComponent(b.name)
-    });
+    };
   });
+  if(clientRows.length){
+    groups.push({ name:"White-label — one per client", note:"Use these when a client wants the form to look like theirs rather than Aloha's.", rows:clientRows });
+  }
 
-  el.innerHTML = rows.map(function(r, i){
-    var id = "fl" + i;
-    return '<div class="rowitem">'+
-      '<div class="t">'+esc(r.label)+'</div>'+
-      '<small>'+esc(r.use)+'</small>'+
-      '<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
-        '<input id="'+id+'" value="'+esc(r.url)+'" readonly '+
-          'style="flex:1;min-width:220px;font:12px ui-monospace,Menlo,monospace;padding:7px 9px;'+
-          'border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink-2)">'+
-        '<button data-copy="'+id+'" style="padding:7px 12px;font-size:13px">Copy</button>'+
-        '<a href="'+esc(r.url)+'" target="_blank" rel="noopener" '+
-          'style="padding:7px 12px;font-size:13px;border:1px solid var(--line);border-radius:7px;'+
-          'text-decoration:none;color:var(--ink-2)">Open</a>'+
-      '</div>'+
+  var n = 0;
+  el.innerHTML = groups.map(function(g){
+    return '<div style="margin:0 0 22px">'+
+      '<div style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);'+
+      'margin:0 0 4px">'+esc(g.name)+'</div>'+
+      '<div style="font-size:12.5px;color:var(--muted);margin:0 0 10px">'+esc(g.note)+'</div>'+
+      g.rows.map(function(r){
+        var id = "fl" + (n++);
+        return '<div class="rowitem" style="padding:14px">'+
+          '<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap">'+
+            '<div class="t">'+esc(r.label)+'</div>'+
+            '<small style="color:var(--muted)">'+esc(r.who)+'</small>'+
+          '</div>'+
+          '<div style="font-size:12.5px;color:var(--muted);line-height:1.55;margin:6px 0 9px">'+esc(r.does)+'</div>'+
+          '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
+            '<input id="'+id+'" value="'+esc(r.url)+'" readonly '+
+              'style="flex:1;min-width:200px;font:12px ui-monospace,Menlo,monospace;padding:7px 9px;'+
+              'border:1px solid var(--line);border-radius:7px;background:rgba(255,255,255,.03);color:var(--fg)">'+
+            '<button data-copy="'+id+'" style="padding:7px 12px;font-size:13px">Copy</button>'+
+            '<a href="'+esc(r.url)+'" target="_blank" rel="noopener" '+
+              'style="padding:7px 12px;font-size:13px;border:1px solid var(--line);border-radius:7px;'+
+              'text-decoration:none;color:var(--fg)">Open</a>'+
+          '</div>'+
+        '</div>';
+      }).join("")+
     '</div>';
   }).join("");
 }
