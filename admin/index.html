@@ -480,8 +480,12 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
               <select id="qBiz" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)"></select>
             </label>
             <label style="display:block">
-              <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px">Lead</div>
-              <select id="qLead" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)"></select>
+              <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px">Customer</div>
+              <select id="qCust" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)"></select>
+            </label>
+            <label style="display:block">
+              <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px">Work</div>
+              <select id="qSvc" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)"></select>
             </label>
             <label style="display:block">
               <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px">Size (see unit)</div>
@@ -497,6 +501,15 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
           <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
             <button id="qPreview" style="padding:9px 16px;font-size:13px">Price it</button>
             <button id="qSave" style="padding:9px 16px;font-size:13px;display:none">Save as quote</button>
+            <button id="qNewCust" style="padding:9px 16px;font-size:13px;border:1px solid var(--line)">+ New customer</button>
+          </div>
+          <div id="qNewCustBox" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+            <div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+              <input id="qncName" placeholder="Customer name" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)">
+              <input id="qncPhone" placeholder="Phone (optional)" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)">
+              <input id="qncEmail" placeholder="Email (optional)" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)">
+            </div>
+            <button id="qncSave" style="margin-top:10px;padding:8px 14px;font-size:13px">Add customer</button>
           </div>
           <div id="qHint" style="font-size:12.5px;color:var(--muted);margin-top:9px">
             Pick the lead, then enter the size in the unit shown. Prices come from that client's own rate card.
@@ -1692,265 +1705,230 @@ document.addEventListener("click", function(e){
 /* restore session */
 
 /* ============================ QUOTES ============================ */
-var Q = { biz:null, lead:null, preview:null, rows:[], leads:[], custs:{}, svcs:{} };
+var Q = { preview:null, rows:[], custs:[], svcs:[], biz:[] };
 
 function qMoney(n){
-  var v = Number(n || 0);
-  return "$" + v.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2});
+  return "$" + Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function qNote(html, kind){
+  var c = kind === "err" ? "rgba(255,90,90,.1);border:1px solid rgba(255,90,90,.3);color:#ff9b9b"
+        : "rgba(46,230,168,.1);border:1px solid rgba(46,230,168,.3);color:#7df0c4";
+  $("qMsg").innerHTML = '<div style="padding:10px 12px;border-radius:8px;background:'+c+';font-size:13px;margin-bottom:14px">'+html+'</div>';
 }
 
 async function loadQuotes(){
   var el = $("qList");
   if(!el) return;
   el.innerHTML = '<div class="empty"><div class="ic"><span class="spin"></span></div><p>Reading your quotes…</p></div>';
-
   try{
-    var biz  = await rows("businesses", "select=id,name,slug&status=eq.active&order=name.asc");
-    var est  = await rows("estimates", "select=id,number,status,total,created_at,business_id,lead_id&deleted_at=is.null&order=created_at.desc&limit=50");
-    var lds  = await rows("leads", "select=id,business_id,customer_id,service_type_id,status,created_at&service_type_id=not.is.null&deleted_at=is.null&order=created_at.desc&limit=100");
-    var cus  = await rows("customers", "select=id,name");
-    var svc  = await rows("service_types", "select=id,name");
+    var biz  = await rows("businesses","select=id,name,slug&status=eq.active&order=name.asc");
+    var est  = await rows("estimates","select=id,number,status,total,created_at,business_id&deleted_at=is.null&order=created_at.desc&limit=50");
+    var cus  = await rows("customers","select=id,name,phone,email,business_id&deleted_at=is.null&order=name.asc");
+    var svc  = await rows("service_types","select=id,name&order=name.asc");
 
-    window.__qbizList = biz || [];
-    Q.rows = est || [];
-    Q.leads = lds || [];
-    Q.custs = {}; (cus||[]).forEach(function(c){ Q.custs[c.id] = c.name; });
-    Q.svcs  = {}; (svc||[]).forEach(function(c){ Q.svcs[c.id] = c.name; });
+    Q.biz = biz||[]; Q.rows = est||[]; Q.custs = cus||[]; Q.svcs = svc||[];
 
-    var bs = $("qBiz"), ls = $("qLead");
+    var bs = $("qBiz");
     if(bs){
-      bs.innerHTML = (biz||[]).map(function(b){
-        return '<option value="'+esc(b.slug)+'">'+esc(b.name)+'</option>';
-      }).join("");
-      Q.biz = bs.value;
-      bs.onchange = function(){ Q.biz = bs.value; fillQuoteLeads(); renderQuoteList(); };
+      bs.innerHTML = Q.biz.map(function(b){ return '<option value="'+esc(b.slug)+'">'+esc(b.name)+'</option>'; }).join("");
+      bs.onchange = function(){ fillQuotePickers(); renderQuoteList(); };
     }
-    fillQuoteLeads();
+    fillQuotePickers();
     renderQuoteList();
   }catch(e){
-    el.innerHTML = emptyBox("!", "Could not load quotes", String(e.message || e));
+    el.innerHTML = emptyBox("!","Could not load quotes", String(e.message||e));
   }
 }
 
-function fillQuoteLeads(){
-  var ls = $("qLead");
-  if(!ls) return;
-  var bizId = null;
-  // find the business id for the chosen slug
-  Q.rows.forEach(function(){}); // no-op; ids come from the leads themselves
-  var opts = Q.leads.map(function(l){
-    var who = Q.custs[l.customer_id] || "Unknown";
-    var what = Q.svcs[l.service_type_id] || "service";
-    var when = (l.created_at || "").slice(0,10);
-    return { id:l.id, biz:l.business_id, label: who + " — " + what + " — " + when };
-  });
-  // keep only the selected client's leads
-  var slug = Q.biz;
-  var bizRow = null;
-  var bs = $("qBiz");
-  if(bs && bs.options.length){
-    var idx = bs.selectedIndex >= 0 ? bs.selectedIndex : 0;
-    bizRow = idx;
-  }
-  var bizIds = {};
-  (Q.rows||[]).forEach(function(r){ bizIds[r.business_id] = 1; });
-  // We do not have business_id -> slug mapping here; filter by the business
-  // whose leads exist for the selected slug using the businesses query result.
-  var sel = (window.__qbizList || []);
-  var chosen = null;
-  for(var i=0;i<sel.length;i++){ if(sel[i].slug === slug){ chosen = sel[i].id; } }
-  var list = chosen ? opts.filter(function(o){ return o.biz === chosen; }) : opts;
+function currentBizId(){
+  var slug = ($("qBiz")||{}).value;
+  var b = Q.biz.filter(function(x){ return x.slug === slug; })[0];
+  return b ? b.id : null;
+}
 
-  ls.innerHTML = list.length
-    ? list.map(function(o){ return '<option value="'+esc(o.id)+'">'+esc(o.label)+'</option>'; }).join("")
-    : '<option value="">No classified leads for this client yet</option>';
-  Q.lead = ls.value || null;
-  ls.onchange = function(){ Q.lead = ls.value || null; };
+function fillQuotePickers(){
+  var bizId = currentBizId();
+  var cs = $("qCust"), ss = $("qSvc");
+  if(!cs || !ss) return;
+
+  var mine = Q.custs.filter(function(c){ return c.business_id === bizId; });
+  cs.innerHTML = mine.length
+    ? mine.map(function(c){ return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>'; }).join("")
+    : '<option value="">No customers yet — use + New customer</option>';
+
+  ss.innerHTML = Q.svcs.map(function(v){ return '<option value="'+esc(v.id)+'">'+esc(v.name)+'</option>'; }).join("");
+
+  var hint = $("qHint");
+  if(hint){
+    hint.textContent = mine.length
+      ? "Pick the customer and the work, then enter the size in the unit the rate card uses. Prices come from that client's own rates."
+      : "No customers for this client yet. Click + New customer to add one, then price the job.";
+  }
 }
 
 function renderQuoteList(){
   var el = $("qList");
   if(!el) return;
-  var bs = $("qBiz");
-  var slug = bs ? bs.value : null;
-  var sel = (window.__qbizList || []);
-  var chosen = null;
-  for(var i=0;i<sel.length;i++){ if(sel[i].slug === slug){ chosen = sel[i].id; } }
-
-  var list = (Q.rows||[]).filter(function(r){ return !chosen || r.business_id === chosen; });
+  var bizId = currentBizId();
+  var list = (Q.rows||[]).filter(function(r){ return r.business_id === bizId; });
   if(!list.length){
-    el.innerHTML = emptyBox("◇","No quotes yet","Click New quote, pick a lead, enter the size, and price it.");
+    el.innerHTML = emptyBox("◇","No quotes yet","Click New quote, pick a customer, enter the size, and price it.");
     return;
   }
+  var names = {};
+  (Q.custs||[]).forEach(function(c){ names[c.id]=c.name; });
   el.innerHTML = list.map(function(r){
-    var cls = r.status === "accepted" ? "var(--good)"
-            : r.status === "declined" ? "var(--bad)"
-            : r.status === "sent" ? "var(--warn)" : "var(--muted)";
+    var col = r.status==="accepted"?"var(--good)":r.status==="declined"?"var(--bad)":r.status==="sent"?"var(--warn)":"var(--muted)";
     return '<div class="rowitem" style="padding:14px">'+
       '<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap">'+
         '<div class="t">'+esc(r.number)+' · '+qMoney(r.total)+'</div>'+
-        '<small style="color:'+cls+';font-weight:600;text-transform:uppercase;letter-spacing:.06em">'+esc(r.status)+'</small>'+
+        '<small style="color:'+col+';font-weight:600;text-transform:uppercase;letter-spacing:.06em">'+esc(r.status)+'</small>'+
       '</div>'+
       '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap">'+
         '<button data-qview="'+esc(r.id)+'" style="padding:7px 12px;font-size:12.5px">View / print</button>'+
-        (r.status === "draft" ? '<button data-qstat="'+esc(r.id)+'|sent" style="padding:7px 12px;font-size:12.5px">Mark sent</button>' : '')+
-        (r.status !== "accepted" && r.status !== "declined"
-          ? '<button data-qstat="'+esc(r.id)+'|accepted" style="padding:7px 12px;font-size:12.5px">Won</button>'+
-            '<button data-qstat="'+esc(r.id)+'|declined" style="padding:7px 12px;font-size:12.5px">Lost</button>'
-          : '')+
-      '</div>'+
-    '</div>';
+        (r.status==="draft"?'<button data-qstat="'+esc(r.id)+'|sent" style="padding:7px 12px;font-size:12.5px">Mark sent</button>':'')+
+        (r.status!=="accepted"&&r.status!=="declined"
+          ?'<button data-qstat="'+esc(r.id)+'|accepted" style="padding:7px 12px;font-size:12.5px">Won</button>'+
+            '<button data-qstat="'+esc(r.id)+'|declined" style="padding:7px 12px;font-size:12.5px">Lost</button>':'')+
+      '</div></div>';
   }).join("");
 }
 
 async function previewQuote(){
-  var msg = $("qMsg");
-  msg.innerHTML = "";
-  var lead = Q.lead;
-  var qty  = Number(($("qQty")||{}).value || 0);
-  var tax  = Number(($("qTax")||{}).value || 0) / 100;
+  $("qMsg").innerHTML = "";
   var slug = ($("qBiz")||{}).value;
+  var cust = ($("qCust")||{}).value;
+  var svc  = ($("qSvc")||{}).value;
+  var qty  = Number(($("qQty")||{}).value || 0);
+  var tax  = Number(($("qTax")||{}).value || 0)/100;
 
-  if(!lead){ msg.innerHTML = '<div class="err on" style="display:block;padding:10px 12px;border-radius:8px;background:rgba(255,90,90,.1);border:1px solid rgba(255,90,90,.3);color:#ff9b9b;font-size:13px">Pick a lead first.</div>'; return; }
-  if(!(qty > 0)){ msg.innerHTML = '<div class="err on" style="display:block;padding:10px 12px;border-radius:8px;background:rgba(255,90,90,.1);border:1px solid rgba(255,90,90,.3);color:#ff9b9b;font-size:13px">Enter a size greater than zero.</div>'; return; }
+  if(!cust){ qNote("Add a customer first — the quote needs someone to send it to.","err"); return; }
+  if(!svc){ qNote("Pick the kind of work.","err"); return; }
+  if(!(qty>0)){ qNote("Enter a size greater than zero.","err"); return; }
 
-  var btn = $("qPreview"); btn.disabled = true; btn.textContent = "Pricing…";
+  var btn=$("qPreview"); btn.disabled=true; btn.textContent="Pricing…";
   try{
-    var l = Q.leads.filter(function(x){ return x.id === lead; })[0];
-    var r = await rest("rpc/preview_quote", {
-      method:"POST",
-      body: JSON.stringify({ p_slug: slug, p_service_type: l.service_type_id, p_quantity: qty })
-    });
-    var d = r.data;
-    var lines = d.lines || [];
-    var sub = Number(d.subtotal || 0);
-    var taxAmt = Math.round(sub * tax * 100) / 100;
-    Q.preview = { qty:qty, tax:tax, lines:lines, sub:sub, taxAmt:taxAmt, total: sub + taxAmt };
+    var r = await rest("rpc/preview_quote",{method:"POST",body:JSON.stringify({
+      p_slug:slug, p_service_type:svc, p_quantity:qty })});
+    var d=r.data, lines=d.lines||[], sub=Number(d.subtotal||0);
+    var taxAmt=Math.round(sub*tax*100)/100;
+    Q.preview={qty:qty,tax:tax,cust:cust,svc:svc,slug:slug};
 
     $("qPrevBox").innerHTML =
       '<div class="rowitem" style="padding:16px">'+
-        '<table style="width:100%;border-collapse:collapse;font-size:13px">'+
-          '<thead><tr>'+
-            '<th style="text-align:left;padding:6px 4px;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase">Item</th>'+
-            '<th style="text-align:right;padding:6px 4px;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase">Qty</th>'+
-            '<th style="text-align:right;padding:6px 4px;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase">Rate</th>'+
-            '<th style="text-align:right;padding:6px 4px;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase">Total</th>'+
-          '</tr></thead><tbody>'+
-          lines.map(function(x){
-            return '<tr>'+
-              '<td style="padding:7px 4px;border-top:1px solid var(--line)">'+esc(x.name)+'</td>'+
-              '<td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">'+Number(x.quantity).toFixed(2)+' '+esc(x.unit)+'</td>'+
-              '<td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">'+qMoney(x.unit_price)+'</td>'+
-              '<td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">'+qMoney(x.line_total)+'</td>'+
-            '</tr>';
-          }).join("")+
-        '</tbody></table>'+
-        '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px">'+
-          '<div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Subtotal</span><span>'+qMoney(sub)+'</span></div>'+
-          '<div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Tax '+((tax*100).toFixed(1))+'%</span><span>'+qMoney(taxAmt)+'</span></div>'+
-          '<div style="display:flex;justify-content:space-between;margin-top:6px;font-weight:700;font-size:15px"><span>Total</span><span>'+qMoney(sub+taxAmt)+'</span></div>'+
-        '</div>'+
-      '</div>';
-    $("qSave").style.display = "inline-block";
+      '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+
+      ['Item','Qty','Rate','Total'].map(function(h,i){
+        return '<th style="text-align:'+(i?'right':'left')+';padding:6px 4px;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase">'+h+'</th>';
+      }).join("")+'</tr></thead><tbody>'+
+      lines.map(function(x){
+        return '<tr><td style="padding:7px 4px;border-top:1px solid var(--line)">'+esc(x.name)+'</td>'+
+        '<td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">'+Number(x.quantity).toFixed(2)+' '+esc(x.unit)+'</td>'+
+        '<td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">'+qMoney(x.unit_price)+'</td>'+
+        '<td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">'+qMoney(x.line_total)+'</td></tr>';
+      }).join("")+'</tbody></table>'+
+      '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px">'+
+      '<div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Subtotal</span><span>'+qMoney(sub)+'</span></div>'+
+      '<div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Tax '+(tax*100).toFixed(1)+'%</span><span>'+qMoney(taxAmt)+'</span></div>'+
+      '<div style="display:flex;justify-content:space-between;margin-top:6px;font-weight:700;font-size:15px"><span>Total</span><span>'+qMoney(sub+taxAmt)+'</span></div>'+
+      '</div></div>';
+    $("qSave").style.display="inline-block";
   }catch(e){
-    var m = (e && e.body && (e.body.message || e.body.hint)) || (e && e.message) || "Could not price that.";
-    msg.innerHTML = '<div style="padding:10px 12px;border-radius:8px;background:rgba(255,90,90,.1);border:1px solid rgba(255,90,90,.3);color:#ff9b9b;font-size:13px">'+esc(String(m))+'</div>';
-  }finally{
-    btn.disabled = false; btn.textContent = "Price it";
-  }
+    var m=(e&&e.body&&(e.body.message||e.body.hint))||(e&&e.message)||"Could not price that.";
+    qNote(esc(String(m)),"err");
+  }finally{ btn.disabled=false; btn.textContent="Price it"; }
 }
 
 async function saveQuote(){
-  if(!Q.preview || !Q.lead) return;
-  var btn = $("qSave"); btn.disabled = true; btn.textContent = "Saving…";
-  var slug = ($("qBiz")||{}).value;
+  if(!Q.preview) return;
+  var btn=$("qSave"); btn.disabled=true; btn.textContent="Saving…";
   try{
-    var r = await rest("rpc/save_quote", {
-      method:"POST",
-      body: JSON.stringify({ p_slug: slug, p_lead: Q.lead, p_quantity: Q.preview.qty, p_tax_rate: Q.preview.tax })
-    });
-    var d = r.data;
-    $("qMsg").innerHTML = '<div style="padding:10px 12px;border-radius:8px;background:rgba(46,230,168,.1);border:1px solid rgba(46,230,168,.3);color:#7df0c4;font-size:13px">Saved as <strong>'+esc(d.number)+'</strong> — '+qMoney(d.total)+'</div>';
-    $("qPrevBox").innerHTML = "";
-    $("qSave").style.display = "none";
-    Q.preview = null;
+    var r = await rest("rpc/save_quote_direct",{method:"POST",body:JSON.stringify({
+      p_slug:Q.preview.slug, p_customer:Q.preview.cust, p_service_type:Q.preview.svc,
+      p_quantity:Q.preview.qty, p_tax_rate:Q.preview.tax })});
+    var d=r.data;
+    qNote("Saved as <strong>"+esc(d.number)+"</strong> — "+qMoney(d.total));
+    $("qPrevBox").innerHTML=""; $("qSave").style.display="none"; Q.preview=null;
     await loadQuotes();
   }catch(e){
-    var m = (e && e.body && (e.body.message || e.body.hint)) || (e && e.message) || "Could not save.";
-    $("qMsg").innerHTML = '<div style="padding:10px 12px;border-radius:8px;background:rgba(255,90,90,.1);border:1px solid rgba(255,90,90,.3);color:#ff9b9b;font-size:13px">'+esc(String(m))+'</div>';
-  }finally{
-    btn.disabled = false; btn.textContent = "Save as quote";
-  }
+    var m=(e&&e.body&&(e.body.message||e.body.hint))||(e&&e.message)||"Could not save.";
+    qNote(esc(String(m)),"err");
+  }finally{ btn.disabled=false; btn.textContent="Save as quote"; }
+}
+
+async function addCustomer(){
+  var name=($("qncName")||{}).value||"";
+  if(name.trim().length<2){ qNote("Type the customer's name.","err"); return; }
+  var btn=$("qncSave"); btn.disabled=true; btn.textContent="Adding…";
+  try{
+    await rest("rpc/quick_customer",{method:"POST",body:JSON.stringify({
+      p_slug:($("qBiz")||{}).value, p_name:name.trim(),
+      p_phone:($("qncPhone")||{}).value||null, p_email:($("qncEmail")||{}).value||null })});
+    $("qncName").value=""; $("qncPhone").value=""; $("qncEmail").value="";
+    $("qNewCustBox").style.display="none";
+    await loadQuotes();
+    qNote("Customer added. Now pick the work and the size.");
+  }catch(e){
+    var m=(e&&e.body&&(e.body.message||e.body.hint))||(e&&e.message)||"Could not add that customer.";
+    qNote(esc(String(m)),"err");
+  }finally{ btn.disabled=false; btn.textContent="Add customer"; }
 }
 
 async function viewQuote(id){
-  var slug = ($("qBiz")||{}).value;
+  var slug=($("qBiz")||{}).value;
   try{
-    var r = await rest("rpc/quote_detail", { method:"POST", body: JSON.stringify({ p_slug: slug, p_estimate: id }) });
-    var q = r.data.quote, lines = r.data.lines || [];
-    var addr = [q.address_line1, q.city, q.state, q.postal_code].filter(Boolean).join(", ");
-    var html =
-      '<!doctype html><html><head><meta charset="utf-8"><title>'+q.number+'</title>'+
-      '<style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#111;max-width:720px;margin:36px auto;padding:0 22px}'+
+    var r=await rest("rpc/quote_detail",{method:"POST",body:JSON.stringify({p_slug:slug,p_estimate:id})});
+    var q=r.data.quote, lines=r.data.lines||[];
+    var addr=[q.address_line1,q.city,q.state,q.postal_code].filter(Boolean).join(", ");
+    var html='<!doctype html><html><head><meta charset="utf-8"><title>'+q.number+'</title><style>'+
+      'body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#111;max-width:720px;margin:36px auto;padding:0 22px}'+
       'h1{font-size:22px;margin:0 0 2px}h2{font-size:13px;font-weight:500;color:#666;margin:0 0 22px}'+
       'table{width:100%;border-collapse:collapse;font-size:13px;margin:18px 0}'+
       'th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#777;padding:6px 4px;border-bottom:2px solid #222}'+
-      'td{padding:8px 4px;border-bottom:1px solid #e3e3e3}.r{text-align:right}'+
-      '.tot{font-size:15px;font-weight:700}.meta{font-size:13px;color:#333;line-height:1.7}'+
-      '.foot{margin-top:26px;font-size:12px;color:#666;border-top:1px solid #ddd;padding-top:12px}</style></head><body>'+
-      '<h1>'+esc(q.business_name||"")+'</h1>'+
-      '<h2>Quote '+esc(q.number)+' &middot; '+(q.created_at||"").slice(0,10)+'</h2>'+
+      'td{padding:8px 4px;border-bottom:1px solid #e3e3e3}.r{text-align:right}.tot{font-size:15px;font-weight:700}'+
+      '.meta{font-size:13px;color:#333;line-height:1.7}.foot{margin-top:26px;font-size:12px;color:#666;border-top:1px solid #ddd;padding-top:12px}'+
+      '</style></head><body><h1>'+esc(q.business_name||"")+'</h1>'+
+      '<h2>Quote '+esc(q.number)+' &middot; '+String(q.created_at||"").slice(0,10)+'</h2>'+
       '<div class="meta"><strong>'+esc(q.customer_name||"Customer")+'</strong>'+
-        (addr?'<br>'+esc(addr):'')+
-        (q.customer_phone?'<br>'+esc(q.customer_phone):'')+
-        (q.customer_email?'<br>'+esc(q.customer_email):'')+'</div>'+
+      (addr?'<br>'+esc(addr):'')+(q.customer_phone?'<br>'+esc(q.customer_phone):'')+
+      (q.customer_email?'<br>'+esc(q.customer_email):'')+'</div>'+
       (q.service_name?'<div class="meta" style="margin-top:10px"><strong>Work:</strong> '+esc(q.service_name)+'</div>':'')+
       '<table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Total</th></tr></thead><tbody>'+
-      lines.map(function(x){ return '<tr><td>'+esc(x.description)+'</td><td class="r">'+Number(x.quantity).toFixed(2)+' '+esc(x.unit)+'</td><td class="r">'+qMoney(x.unit_price)+'</td><td class="r">'+qMoney(x.line_total)+'</td></tr>'; }).join("")+
-      '</tbody></table>'+
-      '<div style="text-align:right;font-size:13px">'+
-        '<div>Subtotal '+qMoney(q.subtotal)+'</div>'+
-        '<div>Tax '+(Number(q.tax_rate)*100).toFixed(1)+'% '+qMoney(q.tax_amount)+'</div>'+
-        '<div class="tot" style="margin-top:6px">Total '+qMoney(q.total)+'</div>'+
-      '</div>'+
-      '<div class="foot">'+
-        (q.valid_until?'Valid until '+String(q.valid_until).slice(0,10)+'. ':'')+
-        'Prices based on the scope described above. A site visit may change quantities.'+
-      '</div></body></html>';
-    var w = window.open("", "_blank");
-    w.document.write(html); w.document.close();
-    setTimeout(function(){ try{ w.print(); }catch(e){} }, 400);
+      lines.map(function(x){return '<tr><td>'+esc(x.description)+'</td><td class="r">'+Number(x.quantity).toFixed(2)+' '+esc(x.unit)+
+        '</td><td class="r">'+qMoney(x.unit_price)+'</td><td class="r">'+qMoney(x.line_total)+'</td></tr>';}).join("")+
+      '</tbody></table><div style="text-align:right;font-size:13px">'+
+      '<div>Subtotal '+qMoney(q.subtotal)+'</div><div>Tax '+(Number(q.tax_rate)*100).toFixed(1)+'% '+qMoney(q.tax_amount)+'</div>'+
+      '<div class="tot" style="margin-top:6px">Total '+qMoney(q.total)+'</div></div>'+
+      '<div class="foot">'+(q.valid_until?'Valid until '+String(q.valid_until).slice(0,10)+'. ':'')+
+      'Prices based on the scope described above. A site visit may change quantities.</div></body></html>';
+    var w=window.open("","_blank"); w.document.write(html); w.document.close();
+    setTimeout(function(){ try{ w.print(); }catch(e){} },400);
   }catch(e){
-    var m = (e && e.body && (e.body.message)) || (e && e.message) || "Could not open that quote.";
+    var m=(e&&e.body&&e.body.message)||(e&&e.message)||"Could not open that quote.";
     alert(String(m));
   }
 }
 
-async function setQuoteStatus(id, status){
-  var slug = ($("qBiz")||{}).value;
+async function setQuoteStatus(id,status){
+  var slug=($("qBiz")||{}).value;
   try{
-    await rest("rpc/set_quote_status", { method:"POST", body: JSON.stringify({ p_slug: slug, p_estimate: id, p_status: status }) });
+    await rest("rpc/set_quote_status",{method:"POST",body:JSON.stringify({p_slug:slug,p_estimate:id,p_status:status})});
     await loadQuotes();
   }catch(e){
-    var m = (e && e.body && (e.body.message)) || (e && e.message) || "Could not change that quote.";
+    var m=(e&&e.body&&e.body.message)||(e&&e.message)||"Could not change that quote.";
     alert(String(m));
   }
 }
 
-document.addEventListener("click", function(e){
-  var t = e.target;
-  if(!t || !t.closest) return;
-  if(t.id === "qNew"){ var b=$("qBuild"); b.style.display = b.style.display === "none" ? "block" : "none"; return; }
-  if(t.id === "qPreview"){ previewQuote(); return; }
-  if(t.id === "qSave"){ saveQuote(); return; }
-  var v = t.closest("[data-qview]");
-  if(v){ viewQuote(v.getAttribute("data-qview")); return; }
-  var s = t.closest("[data-qstat]");
-  if(s){
-    var parts = s.getAttribute("data-qstat").split("|");
-    setQuoteStatus(parts[0], parts[1]);
-    return;
-  }
+document.addEventListener("click",function(e){
+  var t=e.target; if(!t||!t.closest) return;
+  if(t.id==="qNew"){ var b=$("qBuild"); b.style.display=b.style.display==="none"?"block":"none"; return; }
+  if(t.id==="qPreview"){ previewQuote(); return; }
+  if(t.id==="qSave"){ saveQuote(); return; }
+  if(t.id==="qNewCust"){ var nb=$("qNewCustBox"); nb.style.display=nb.style.display==="none"?"block":"none"; return; }
+  if(t.id==="qncSave"){ addCustomer(); return; }
+  var v=t.closest("[data-qview]"); if(v){ viewQuote(v.getAttribute("data-qview")); return; }
+  var st=t.closest("[data-qstat]");
+  if(st){ var p=st.getAttribute("data-qstat").split("|"); setQuoteStatus(p[0],p[1]); return; }
 });
 
 (async function boot(){
