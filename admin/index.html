@@ -292,6 +292,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         <button data-p="directors">Directors</button>
         <button data-p="leads">Leads</button>
         <button data-p="quotes">Quotes</button>
+        <button data-p="pricing">Pricing</button>
         <button data-p="approvals">Approvals</button>
         <button data-p="activity">Activity</button>
         <button data-p="settings">Settings</button>
@@ -424,6 +425,39 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
         <div><h2>Directors</h2><div class="s">Who is running, and how much freedom each one has</div></div>
       </div>
       <div class="dirs" id="dirFull"></div>
+    </div>
+
+    <!-- PRICING -->
+    <div class="page" id="p-pricing">
+      <div class="phead">
+        <div>
+          <h2>Pricing</h2>
+          <div class="s">Your own rates. Every quote is built from these numbers.</div>
+        </div>
+        <div class="acts">
+          <select id="prBiz" style="padding:8px 11px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg);font-size:13px"></select>
+        </div>
+      </div>
+      <div id="prMsg"></div>
+      <div class="rowitem" style="padding:14px;margin-bottom:14px">
+        <div style="font-size:13px;line-height:1.7;color:var(--muted)">
+          <strong style="color:var(--fg)">Cost</strong> is what the work costs you.
+          <strong style="color:var(--fg)">Markup</strong> is added on top.
+          <strong style="color:var(--fg)">You charge</strong> is what goes on the quote.
+          Change any box and press Save — quotes priced afterwards use the new numbers.
+        </div>
+      </div>
+      <div id="prList"></div>
+      <div class="rowitem" style="padding:14px;margin-top:14px">
+        <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Add a rate</div>
+        <div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+          <input id="prNewName" placeholder="Name (e.g. Stump grinding)" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)">
+          <input id="prNewUnit" placeholder="Unit (hour, day, ton…)" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)">
+          <input id="prNewCost" type="number" step="0.01" placeholder="Cost" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)">
+          <input id="prNewMark" type="number" step="1" placeholder="Markup %" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg)">
+        </div>
+        <button id="prAdd" style="margin-top:10px;padding:8px 14px;font-size:13px">Add rate</button>
+      </div>
     </div>
 
     <!-- SETTINGS -->
@@ -1293,6 +1327,7 @@ $("nav").addEventListener("click", function(e){
   $("p-"+id).classList.add("on");
   // Settings reads its own data, so it only loads when opened.
   if(id === "settings"){ loadSettings(); }
+  if(id === "pricing"){ loadPricing(); }
   if(id === "quotes"){ loadQuotes(); }
   if(id === "receptionist"){ loadReceptionist(); }
   if(id === "assess"){ loadAssessments(); }
@@ -1703,6 +1738,136 @@ document.addEventListener("click", function(e){
 });
 
 /* restore session */
+
+/* ============================ PRICING ============================ */
+var PR = { biz:[], rates:[] };
+
+function prSell(cost, mark){
+  var c = Number(cost)||0, m = Number(mark)||0;
+  return Math.round(c * (1 + m/100) * 100) / 100;
+}
+function prMoney(n){
+  return "$" + Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function prNote(html, kind){
+  var c = kind==="err" ? "rgba(255,90,90,.1);border:1px solid rgba(255,90,90,.3);color:#ff9b9b"
+                       : "rgba(46,230,168,.1);border:1px solid rgba(46,230,168,.3);color:#7df0c4";
+  $("prMsg").innerHTML = '<div style="padding:10px 12px;border-radius:8px;background:'+c+';font-size:13px;margin-bottom:14px">'+html+'</div>';
+}
+
+async function loadPricing(){
+  var el=$("prList"); if(!el) return;
+  el.innerHTML='<div class="empty"><div class="ic"><span class="spin"></span></div><p>Reading your rates…</p></div>';
+  try{
+    var biz = await rows("businesses","select=id,name,slug&status=eq.active&order=name.asc");
+    PR.biz = biz||[];
+    var sel=$("prBiz");
+    if(sel){
+      var keep = sel.value;
+      sel.innerHTML = PR.biz.map(function(b){ return '<option value="'+esc(b.slug)+'">'+esc(b.name)+'</option>'; }).join("");
+      if(keep) sel.value=keep;
+      sel.onchange=function(){ loadPricing(); };
+    }
+    var slug = sel ? sel.value : (PR.biz[0]||{}).slug;
+    var b = PR.biz.filter(function(x){ return x.slug===slug; })[0];
+    if(!b){ el.innerHTML = emptyBox("◎","No clients yet","Add one in Settings."); return; }
+
+    var r = await rows("price_book","select=id,key,name,category,unit,unit_cost,markup_pct,is_active&business_id=eq."+b.id+"&order=category.asc,name.asc");
+    PR.rates = r||[];
+    if(!PR.rates.length){
+      el.innerHTML = emptyBox("◇","No rates yet","Add your first rate below — nothing can be quoted until there is one.");
+      return;
+    }
+    el.innerHTML = '<div class="rowitem" style="padding:0;overflow:hidden">'+
+      '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:rgba(255,255,255,.03)">'+
+      ['Rate','Unit','Cost','Markup %','You charge',''].map(function(h,i){
+        return '<th style="text-align:'+(i>=2&&i<=4?'right':'left')+';padding:10px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600">'+h+'</th>';
+      }).join("")+'</tr></thead><tbody>'+
+      PR.rates.map(function(x){
+        var sell = prSell(x.unit_cost,x.markup_pct);
+        return '<tr data-rate="'+esc(x.id)+'">'+
+          '<td style="padding:8px 12px;border-top:1px solid var(--line)">'+
+            '<div style="font-weight:600">'+esc(x.name)+'</div>'+
+            '<div style="font-size:11px;color:var(--muted)">'+esc(x.category||"")+'</div></td>'+
+          '<td style="padding:8px 12px;border-top:1px solid var(--line);color:var(--muted)">'+esc(x.unit)+'</td>'+
+          '<td style="padding:8px 12px;border-top:1px solid var(--line);text-align:right">'+
+            '<input data-f="unit_cost" type="number" step="0.01" value="'+Number(x.unit_cost).toFixed(2)+'" style="width:88px;text-align:right;padding:6px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--fg);font-size:13px"></td>'+
+          '<td style="padding:8px 12px;border-top:1px solid var(--line);text-align:right">'+
+            '<input data-f="markup_pct" type="number" step="1" value="'+Number(x.markup_pct)+'" style="width:64px;text-align:right;padding:6px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--fg);font-size:13px"></td>'+
+          '<td data-sell style="padding:8px 12px;border-top:1px solid var(--line);text-align:right;font-weight:600">'+prMoney(sell)+'</td>'+
+          '<td style="padding:8px 12px;border-top:1px solid var(--line);text-align:right">'+
+            '<button data-prsave="'+esc(x.id)+'" style="padding:6px 11px;font-size:12.5px">Save</button></td>'+
+        '</tr>';
+      }).join("")+'</tbody></table></div>'+
+      '<div style="margin-top:12px;font-size:12.5px;color:var(--muted)">'+
+      PR.rates.length+' rates for '+esc(b.name)+'. Quoting now uses these numbers.</div>';
+  }catch(e){
+    el.innerHTML = emptyBox("!","Could not load pricing", String(e.message||e));
+  }
+}
+
+async function saveRate(id){
+  var tr = document.querySelector('[data-rate="'+id+'"]');
+  if(!tr) return;
+  var cost = tr.querySelector('[data-f="unit_cost"]').value;
+  var mark = tr.querySelector('[data-f="markup_pct"]').value;
+  var btn = tr.querySelector('[data-prsave]');
+  btn.disabled=true; btn.textContent="…";
+  try{
+    await rest("price_book?id=eq."+id,{method:"PATCH",headers:{"Prefer":"return=minimal"},
+      body:JSON.stringify({unit_cost:Number(cost),markup_pct:Number(mark)})});
+    tr.querySelector("[data-sell]").textContent = prMoney(prSell(cost,mark));
+    btn.textContent="Saved";
+    setTimeout(function(){ btn.textContent="Save"; btn.disabled=false; },1200);
+    prNote("Rate updated. New quotes will use "+prMoney(prSell(cost,mark))+".");
+  }catch(e){
+    btn.disabled=false; btn.textContent="Save";
+    var m=(e&&e.body&&(e.body.message||e.body.hint))||(e&&e.message)||"Could not save that rate.";
+    prNote(esc(String(m)),"err");
+  }
+}
+
+async function addRate(){
+  var sel=$("prBiz"); var slug = sel ? sel.value : null;
+  var b = PR.biz.filter(function(x){ return x.slug===slug; })[0];
+  if(!b){ prNote("Pick a client first.","err"); return; }
+  var name=($("prNewName").value||"").trim();
+  var unit=($("prNewUnit").value||"").trim();
+  var cost=Number($("prNewCost").value||0);
+  var mark=Number($("prNewMark").value||0);
+  if(name.length<2){ prNote("Give the rate a name.","err"); return; }
+  if(!unit){ prNote("Give the rate a unit — hour, day, ton, cubic_yard.","err"); return; }
+  if(!(cost>0)){ prNote("Cost must be more than zero.","err"); return; }
+  var key = name.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+  try{
+    await rest("price_book",{method:"POST",headers:{"Prefer":"return=minimal"},body:JSON.stringify({
+      business_id:b.id, key:key, name:name, category:"other", unit:unit,
+      unit_cost:cost, markup_pct:mark, is_active:true })});
+    $("prNewName").value=""; $("prNewUnit").value=""; $("prNewCost").value=""; $("prNewMark").value="";
+    prNote("Added “"+esc(name)+"”. Add it to a service recipe to use it in quotes.");
+    await loadPricing();
+  }catch(e){
+    var m=(e&&e.body&&(e.body.message||e.body.hint))||(e&&e.message)||"Could not add that rate.";
+    prNote(esc(String(m)),"err");
+  }
+}
+
+document.addEventListener("input",function(e){
+  var t=e.target; if(!t||!t.getAttribute) return;
+  var f=t.getAttribute("data-f"); if(!f) return;
+  var tr=t.closest("[data-rate]"); if(!tr) return;
+  var cost=tr.querySelector('[data-f="unit_cost"]').value;
+  var mark=tr.querySelector('[data-f="markup_pct"]').value;
+  var cell=tr.querySelector("[data-sell]");
+  if(cell) cell.textContent = prMoney(prSell(cost,mark));
+});
+
+document.addEventListener("click",function(e){
+  var t=e.target; if(!t||!t.closest) return;
+  var b=t.closest("[data-prsave]");
+  if(b){ saveRate(b.getAttribute("data-prsave")); return; }
+  if(t.id==="prAdd"){ addRate(); return; }
+});
 
 /* ============================ QUOTES ============================ */
 var Q = { preview:null, rows:[], custs:[], svcs:[], biz:[] };
