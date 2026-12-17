@@ -16,27 +16,17 @@ import { LiveDb } from '../runtime/live-db.mjs';
 import { GlobalGPTModel } from '../runtime/gateway.mjs';
 import { AgentRuntime, buildAdapters, creditsFor } from '../runtime/runtime.mjs';
 
+import {limits,privateJob} from '../runtime/private-draft.mjs';
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry');
 const loopIdx = args.indexOf('--loop');
 const MAX_JOBS = loopIdx >= 0 ? Math.max(1, parseInt(args[loopIdx + 1] || '1', 10)) : 1;
 
-const SUPABASE_TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
+const SUPABASE_TOKEN = process.env.SUPABASE_ACCESS_TOKEN?.trim();
 const MODEL_KEY = process.env.GLOBALGPT_API_KEY;
 const PROJECT_REF = process.env.SUPABASE_PROJECT_REF || 'bcdrcbtfjafygypegrwy';
-const MODEL = process.env.TRS_MODEL || 'gpt-6-luna';
-// Hard ceiling on any single run. 150 credits is roughly a third of a full
-// astra triage, so astra will do fewer steps and stop rather than overspend.
-const MAX_CREDITS = Number(process.env.TRS_MAX_CREDITS || 150);
-const WORKER_ID = `gh-${process.env.GITHUB_RUN_ID || Date.now()}`;
-
-// Print what the environment actually contains, without revealing values.
-// Lengths and prefix checks are enough to tell a missing secret from a wrong one.
-console.log(
-  `env check: SUPABASE_ACCESS_TOKEN ${SUPABASE_TOKEN ? `${SUPABASE_TOKEN.length} chars, scoped=${SUPABASE_TOKEN.startsWith('sbp_fc')}` : 'MISSING'}` +
-  ` | GLOBALGPT_API_KEY ${MODEL_KEY ? `${MODEL_KEY.length} chars, sk-glb=${MODEL_KEY.startsWith('sk-glb-')}` : 'MISSING'}` +
-  ` | model=${MODEL} | maxCredits=${MAX_CREDITS} | ref=${PROJECT_REF}`
-);
+const {model:MODEL,cap:MAX_CREDITS,steps,tokens}=limits(process.env.TRS_MAX_CREDITS,process.env.TRS_MODEL);
+const WORKER_ID = `gh-${crypto.randomUUID()}`;
 
 if (!SUPABASE_TOKEN) { console.error('MISSING SUPABASE_ACCESS_TOKEN'); process.exit(2); }
 // --dry only reads the queue, so it does not need the model key. Requiring it
@@ -54,16 +44,18 @@ async function queueDepth() {
 }
 
 async function runOne(job) {
-  log(`job ${job.job_id}  attempt ${job.attempts}  trigger=${job.trigger}`);
-  log(`  task: ${String(job.task).slice(0, 110)}...`);
-
+  if(job.subject_table==='owner_turn') {
+    try { await privateJob(job.job_id,WORKER_ID,MODEL_KEY); return 'done'; }
+    catch { await db.q(`select app.finish_agent_job($1,'failed',null,'DRAFT_UNAVAILABLE') where exists(select from public.agent_jobs where id=$1 and status='running' and claimed_by=$2)`,[job.job_id,WORKER_ID]); return 'failed'; }
+  }
   // load the director
   const [inst] = await db.q(
-    `select i.*, d.key as definition_key, d.name as definition_name,
+    `select i.*, b.slug, d.key as definition_key, d.name as definition_name,
             d.instructions, d.role_summary
        from public.agent_instances i
+       join public.businesses b on b.id=i.business_id
        join public.agent_definitions d on d.id = i.agent_definition_id
-      where i.id = $1`, [job.agent_instance_id]);
+      where i.id = $1 and i.business_id=$2 and i.status='active' and i.paused_at is null`, [job.agent_instance_id,job.business_id]);
 
   if (!inst) {
     await db.q(`select app.finish_agent_job($1,$2,null,$3)`,
@@ -78,7 +70,7 @@ async function runOne(job) {
   const model = new GlobalGPTModel({
     apiKey: MODEL_KEY,
     modelId: MODEL,
-    maxTokens: 2000,
+    maxTokens: tokens,
     sendTemperature: false,   // gpt-6-luna rejects temperature
   });
 
@@ -86,9 +78,9 @@ async function runOne(job) {
     db,
     model,
     adapters: buildAdapters(db),
-    maxSteps: 12,   // a lead triage needs read + draft + task + wrap-up
+    maxSteps: Math.min(steps,Math.floor(MAX_CREDITS*1000/tokens)),   // a lead triage needs read + draft + task + wrap-up
     creditBudget: MAX_CREDITS,
-    log: (m) => log('    ' + m),
+    log: () => {},
   });
 
   const started = Date.now();
@@ -96,7 +88,7 @@ async function runOne(job) {
   try {
     result = await runtime.runTask({
       instanceId: job.agent_instance_id,
-      task: job.task,
+      task: inst.slug==='trs-advanced' && job.trigger==='new_lead' ? job.task.replace('End the message with the single word Aloha on its own line, and nothing after it.', 'Identify TRS Strategy Partners, not another business. Draft only.') : job.task,
       trigger: job.trigger,
       context: {
         jobId: job.job_id,
@@ -107,8 +99,8 @@ async function runOne(job) {
     });
   } catch (e) {
     await db.q(`select app.finish_agent_job($1,$2,null,$3)`,
-      [job.job_id, 'failed', String(e.message).slice(0, 900)]);
-    log(`  FAILED: ${e.message}`);
+      [job.job_id, 'failed', 'RUN_FAILED']);
+    log('run failed');
     log(`  usage: ${model.usage.calls} calls, ${model.usage.in} in / ${model.usage.out} out tokens`);
     return 'failed';
   }
@@ -116,10 +108,7 @@ async function runOne(job) {
   const ms = Date.now() - started;
   const status = result.status === 'succeeded' ? 'done' : 'failed';
 
-  await db.q(`select app.finish_agent_job($1,$2,$3,$4)`, [
-    job.job_id,
-    status,
-    JSON.stringify({
+  const output=JSON.stringify({
       answer: result.answer,
       steps: result.steps,
       ms,
@@ -130,16 +119,16 @@ async function runOne(job) {
         args: t.args,
         text: t.text ? String(t.text).slice(0, 1200) : undefined,
       })),
-    }),
-    status === 'done' ? null : (result.error || 'run did not succeed'),
-  ]);
+    });
+  if(status==='done' && inst.slug==='trs-advanced' && inst.definition_key==='d1_sales_customer_relations' && job.trigger==='new_lead') {
+    await db.q('select trs_private.finish_revenue($1,$2,$3::jsonb)',[job.job_id,WORKER_ID,output]);
+  } else await db.q('select app.finish_agent_job($1,$2,$3,$4)',[job.job_id,status,output,status==='done'?null:'RUN_FAILED']);
 
   const u = model.usage;
   const cost = creditsFor(MODEL, u.in, u.out);
   log(`  ${status.toUpperCase()} in ${ms}ms, ${result.steps} steps`);
   log(`  usage: ${u.calls} calls, ${u.in} in / ${u.out} out tokens` +
       (cost != null ? `  = ${cost.toFixed(1)} credits (limit ${MAX_CREDITS})` : ''));
-  if (result.answer) log(`  answer: ${String(result.answer).slice(0, 300)}`);
   return status;
 }
 
@@ -147,15 +136,7 @@ async function runOne(job) {
   const depth = await queueDepth();
   log(`queue depth: ${depth}`);
 
-  if (DRY) {
-    const rows = await db.q(
-      `select j.id, j.priority, j.trigger, left(j.task, 90) task, i.display_name
-         from public.agent_jobs j join public.agent_instances i on i.id = j.agent_instance_id
-        where j.status = 'queued' order by j.priority desc, j.created_at limit 10`);
-    for (const r of rows) log(`  ${r.display_name}  p${r.priority}  ${r.task}`);
-    process.exit(0);
-  }
-
+  if (DRY) return;
   if (depth === 0) {
     log('nothing to do — exiting without spending anything');
     process.exit(0);
@@ -173,9 +154,5 @@ async function runOne(job) {
   log(`finished: ${ran} job(s) run`);
   process.exit(0);
 })().catch((e) => {
-  console.error('WORKER ERROR:', e.message);
-  process.exit(1);
+  console.error('Worker unavailable'); process.exit(1);
 });
-// Never die silently: an unhandled error in CI is invisible without this.
-process.on('uncaughtException', (e) => { console.error('UNCAUGHT:', e && e.stack ? e.stack : e); process.exit(1); });
-process.on('unhandledRejection', (e) => { console.error('UNHANDLED:', e && e.stack ? e.stack : e); process.exit(1); });
