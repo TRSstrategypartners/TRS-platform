@@ -34,7 +34,7 @@ jobs:
           node-version: '22'
 
       - name: Install
-        run: npm install --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund --no-save pg@8.23.1
 
       - name: Show the queue
         env:
@@ -44,6 +44,7 @@ jobs:
       - name: Run queued work
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TRS_DRAFT_DB_URL: ${{ secrets.TRS_DRAFT_DB_URL }}
           GLOBALGPT_API_KEY: ${{ secrets.GLOBALGPT_API_KEY }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'bcdrcbtfjafygypegrwy' }}
           TRS_MODEL: ${{ vars.TRS_MODEL || 'gpt-6-luna' }}
