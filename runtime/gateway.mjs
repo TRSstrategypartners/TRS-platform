@@ -268,6 +268,7 @@ export class GlobalGPTModel extends Model {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(90000), redirect: 'error',
     });
 
     const raw = await res.text();
@@ -276,13 +277,7 @@ export class GlobalGPTModel extends Model {
     this.lastRaw = json || raw;
 
     if (!res.ok) {
-      const msg = json?.error?.message || json?.message || raw.slice(0, 200);
-      if (process.env.TRS_DEBUG_BODY) {
-        const b = JSON.parse(JSON.stringify(body));
-        b.messages = b.messages.map((m) => ({ ...m, content: String(m.content ?? '').slice(0, 120) }));
-        console.error('REQUEST BODY:', JSON.stringify(b).slice(0, 1800));
-      }
-      throw new Error(`MODEL_HTTP_${res.status}: ${msg}`);
+      throw new Error(`MODEL_HTTP_${res.status}`);
     }
 
     const u = json.usage || {};
