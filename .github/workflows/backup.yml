@@ -25,6 +25,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Validate TRS public recovery certificate V2
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/recovery.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIE+TCCAuGgAwIBAgIQHLaLAEgw8LZNdYL6pofM5TANBgkqhkiG9w0BAQsFADAf
+          MR0wGwYDVQQDDBRUUlMgU2VjdXJlIEJhY2t1cCBWMjAeFw0yNjEyMTcxMzE0MDBa
+          Fw0zNjEyMTcxMzI0MDBaMB8xHTAbBgNVBAMMFFRSUyBTZWN1cmUgQmFja3VwIFYy
+          MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA2V3UbZu1cTQJnDXtyb0l
+          AhiiC2qBerG2W5n2yEyV0yRgWYf/sQigwjXe0WvqMCh9AknGbfcPoANXZ/FdJFjm
+          aC9rlXcemh+ZgeFOPziswzljZSzYLayytmAcphWcldsv+gAD/GSwD2kYUdHO6uSM
+          xuNgYHH+DmpARX/NvZZcX4aNpfRV0TPC/7cd0ayQZyQ/5qLI22tAeHh/l5t+UKjI
+          q7NkW+duS3PsXXwp2nEL01YFSTWakDZug1DGXwWYZ5FLXwAJvwQk3yteZKXJXBS4
+          43A571qui7uz18g78k+Na6z/j/X4mkFYOqOX6Wix7izRNNEHEJESkqcG3iF1XPdE
+          yNjbtdEvWwR2/DENmrS3EUVY8KM9avJUTcd9l36f6PemLWN+LubXhCS/sNHKBtHI
+          prrq1cG2jgQO66l2hkPLlAs+fabM1LH47z0MPu3RmPEbeCpNNzeOO3SXPQyTsgL8
+          5FzHTJVX8IcWgDrN6tydxrtTPywlQMefIKKs3xCOUO3X1VOLGWiwWg8LKNi1L4Ia
+          IlsQRYdLZZ3AY03qvQ4Ny5joUT+FGXuehb0BIfRW0QbuJto5VVb2e/cFaT9P8rEx
+          RDDjgVwiLAkogU1GU+1GAkBm8DoSbqMeTokNuzSAV73biKlDlT5iBwW0cVxINviu
+          vpmrwGPUEAReQfwAPnL/c30CAwEAAaMxMC8wDgYDVR0PAQH/BAQDAgQwMB0GA1Ud
+          DgQWBBSOKdf4nSCDCuMO53TmPKHVkFKlJTANBgkqhkiG9w0BAQsFAAOCAgEAU+ie
+          jzWy4fBASAjXgKtsnCaIA87MAEYquvRKa7tZrR43uHYNtO7qWSDe+PnCEFolwdVM
+          l+7PrTUbqE+Tblv8IOb/pWy9CmHgnYb8Vry3uxXj9LR0mbNRL43Ok8YhSUTPW5Cz
+          3nYMWBVqHGkkuAWnbq7vnMp2VIf+mHEaTUfDSyPZfWDe5wi6+qzfsIJpa2HAVds9
+          G3DbGHOEaG7hag7/xtWjwqShFexIDmtK9RW6AGV09unk7IY5IrrJFSAubmDmuorL
+          bXOC7LCrgmuB5FT+FVUshJhTdPZpMSTsiKLybEE5jwBX/3XaUN7SE6kKIGM+POQi
+          O3bCauef+apMcIu6eHMY0xMcvQoyZuuqG/wtfNVd9c7/gT3A7l5i7pPFjZ3wQBT5
+          GLWeUBmyO8HdGKDkLcFz04Du/z6jnwpDgHQ/klHCnYiUopNfACrF+Whgfi7cxlHR
+          gPPhjsb2C3VaXxli22Ge4jsySMgttwtrWxz3A6MalfeQ6bm2AYjVY0W7yMPEm6fd
+          nD/VlHCglq+KGWJvYLt3TO1ISM0awCP4u2DEBlDqY/c66vFGn0dEBgpEHmp0t+ke
+          a5qsO0swR9By/jmwOeF64L/SxgMiwgGczUY4oSNUjrzM51vWi31lBN55sfoKNp7X
+          KLUmre7jq1k0NpyQlETBRdgfz01K3hE3aMCkzZY=
+          -----END CERTIFICATE-----
+          CERT
+          openssl x509 -in "$RUNNER_TEMP/recovery.pem" -checkend 86400 -noout
+          actual=$(openssl x509 -in "$RUNNER_TEMP/recovery.pem" -outform DER | sha256sum | cut -d' ' -f1)
+          test "$actual" = "15921a5d6ae9cb8403c87e39698c03547f6a297e38d9dcee898c09e433ddb38f"
+
       - name: Install PostgreSQL 17 client
         # pg_dump must be the same major version or newer than the server.
         # Supabase runs PostgreSQL 17, so the distro's 16 would refuse.
@@ -53,12 +91,8 @@ jobs:
         run: bash backup/scripts/verify-dump.sh
 
       - name: Encrypt for the offline recovery key only
-        env:
-          RECIPIENT: ${{ secrets.TRS_BACKUP_CERT_PEM }}
         run: |
           set -euo pipefail
-          test -n "$RECIPIENT"
-          printf '%s\n' "$RECIPIENT" > "$RUNNER_TEMP/recovery.pem"
           tar -C backup/out -czf - schema.sql data.sql manifest.txt | openssl cms -encrypt -binary -aes-256-gcm -stream -outform DER -out "$RUNNER_TEMP/trs.cms" "$RUNNER_TEMP/recovery.pem"
       - uses: actions/upload-artifact@v4
         with:
