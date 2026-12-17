@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   dump:
@@ -52,46 +52,17 @@ jobs:
       - name: Verify the dump is complete
         run: bash backup/scripts/verify-dump.sh
 
-      - name: Upload artifact (90 days)
-        uses: actions/upload-artifact@v4
+      - name: Encrypt for the offline recovery key only
+        env:
+          RECIPIENT: ${{ secrets.TRS_BACKUP_CERT_PEM }}
+        run: |
+          set -euo pipefail
+          test -n "$RECIPIENT"
+          printf '%s\n' "$RECIPIENT" > "$RUNNER_TEMP/recovery.pem"
+          tar -C backup/out -czf - schema.sql data.sql manifest.txt | openssl cms -encrypt -binary -aes-256-gcm -stream -outform DER -out "$RUNNER_TEMP/trs.cms" "$RUNNER_TEMP/recovery.pem"
+      - uses: actions/upload-artifact@v4
         with:
-          name: trs-backup-${{ github.run_number }}
-          path: backup/out/
+          name: trs-encrypted-${{ github.run_number }}
+          path: ${{ runner.temp }}/trs.cms
           retention-days: 90
           if-no-files-found: error
-
-      - name: Monthly archive (kept indefinitely as a release asset)
-        # A rolling 90-day window is not a backup strategy: if corruption
-        # starts in January and is noticed in April, every artifact is bad.
-        # One archive a month gives a point further back to return to.
-        if: github.event.schedule == '17 7 * * *'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          DAY=$(date -u +%d)
-          if [ "$DAY" -le 1 ]; then
-            TAG="backup-$(date -u +%Y-%m)"
-            echo "Creating monthly archive $TAG"
-            gh release create "$TAG" \
-              backup/out/schema.sql backup/out/data.sql backup/out/manifest.txt \
-              --title "Monthly database archive $TAG" \
-              --notes "Automatic monthly archive of the TRS database." \
-              || echo "Release $TAG already exists — skipping."
-          else
-            echo "Not the 1st (day=$DAY) — no monthly archive today."
-          fi
-
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo "### Database backup"
-            echo ""
-            if [ -f backup/out/manifest.txt ]; then
-              echo '```'
-              head -20 backup/out/manifest.txt
-              echo '```'
-            else
-              echo "No manifest produced — the dump did not run."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
