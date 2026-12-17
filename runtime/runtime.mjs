@@ -202,6 +202,10 @@ export class AgentRuntime {
       : '- (none granted)';
     return [
       inst.instructions ?? '',
+      ({d1_sales_customer_relations:'Revenue owns sales, relationships, follow-ups, retention, lead generation, growth, marketing and brand. Respect documented consent, DNC, permanent opt-outs, registration, quiet hours and approvals. No scraped consumers or cold consumer texts.',
+        d2_operations_management:'Operations owns administration, work scheduling, estimating, costs, expenses, profitability and reporting.',
+        d5_ai_receptionist:'Handle client intake, inquiries and appointment requests only. Operations owns scheduling.'})[inst.definition_key] || '',
+      'Assignments never grant additional authority.', 
       '',
       '--- RUNTIME CONTEXT (do not restate) ---',
       `Business: ${inst.business_id}`,
