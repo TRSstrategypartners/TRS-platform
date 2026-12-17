@@ -8,7 +8,7 @@
 # Design notes:
 #   * Plain SQL, not a binary custom dump — a backup you cannot read is a
 #     backup you cannot trust. Anyone can open these files and check them.
-#   * Only public and app schemas. Supabase owns auth/storage; dumping those
+#   * Only public and app data; private definitions only. Supabase owns auth/storage; dumping those
 #     produces a file that cannot be restored anywhere except the same project.
 #   * The connection string is never echoed. It appears only in the manifest
 #     as a redacted host, so a leaked log cannot leak the password.
@@ -46,12 +46,13 @@ pg_dump --version
 echo "== schema =="
 pg_dump "$DB_URL" \
   --schema-only \
-  --schema=public --schema=app \
+  --schema=public --schema=app --schema=trs_private \
   --no-owner --no-privileges --no-comments \
   --file="$OUT/schema.sql"
 
 echo "== data =="
 pg_dump "$DB_URL" \
+  --exclude-table-data=public.notification_secrets \
   --data-only \
   --schema=public --schema=app \
   --no-owner --no-privileges \
@@ -59,12 +60,10 @@ pg_dump "$DB_URL" \
   --file="$OUT/data.sql"
 
 # ---- manifest: what was captured, provable after the fact -------------------
-REDACTED=$(printf '%s' "$DB_URL" | sed -E 's#(://[^:]+):[^@]*@#\1:***@#')
-
 {
   echo "TRS database backup"
   echo "taken_at_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "source: $REDACTED"
+  echo "source: withheld"
   echo "pg_dump: $(pg_dump --version | head -1)"
   echo ""
   echo "sizes_bytes:"
@@ -81,7 +80,7 @@ REDACTED=$(printf '%s' "$DB_URL" | sed -E 's#(://[^:]+):[^@]*@#\1:***@#')
              query_to_xml(format('select count(*) as n from public.%I', table_name),
                           false, true, '')))[1]::text
     from information_schema.tables
-    where table_schema='public' and table_type='BASE TABLE'
+    where table_schema='public' and table_name <> 'notification_secrets' and table_type='BASE TABLE'
     order by table_name;" | sed 's/^/  /'
 } > "$OUT/manifest.txt"
 
