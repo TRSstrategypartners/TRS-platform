@@ -260,6 +260,16 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   .acts .rj{background:transparent;color:#e08a8a;border-color:rgba(224,138,138,.35)}
   .acts .rj:hover{background:rgba(224,138,138,.12)}
   .acts button:disabled{opacity:.55;cursor:progress}
+#ownerLayout{display:grid;grid-template-columns: minmax(200px,26%) minmax(0,1fr);gap:18px;align-items:start}
+#ownerLayout .card{padding:20px;min-width:0}#ownerLayout h3{font-size:13px;margin:22px 0 10px}
+#ownerList{max-height:52vh;overflow:auto}#ownerList button{display:block;text-align:left;width:100%;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ownerList button[aria-current=true]{border-color:#729fff;background:#1b2f55}
+#ownerFeed{max-height:47vh;overflow:auto;margin-bottom:20px;overflow-wrap:anywhere}
+#ownerFeed article{background:#121927;border-radius:12px;padding:16px;margin-bottom:12px;white-space:pre-wrap;font-size:14px;line-height:1.6}
+#ownerFeed article.ask{background:#192d50;margin-left:8%}#ownerFeed strong{display:block;color:#aac7ff;font-size:12px;margin-bottom:6px}
+#ownerText{resize:vertical;border:1px solid var(--line2);border-radius:9px;background:#070a12;color:var(--fg);font:inherit;font-size:15px;padding:14px;width:100%}
+#ownerState{font-size:13px;color:var(--dim);margin:10px 0}
+@media(max-width:720px){#ownerLayout{grid-template-columns:1fr}#ownerList{max-height:115px}#ownerLayout .card{padding:14px}}
 </style>
 </head>
 <body>
@@ -298,6 +308,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
       </div>
       <nav id="nav">
         <button class="on" data-p="overview">Overview</button>
+        <button id="ownerTab" data-p="owner" style="display:none">TRS Agent</button>
         <button data-p="clients">Clients</button>
         <button data-p="forms">Forms</button>
         <button data-p="receptionist">Receptionist</button>
@@ -319,6 +330,19 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   </header>
 
   <main>
+    <div class="page" id="p-owner">
+      <div class="phead"><div><h2>TRS Agent</h2><div class="s">Private to you · TRS Receptionist · Planning and drafts only</div></div>
+      <button class="ghost" id="ownerRefresh">Check replies</button></div>
+      <div id="ownerLayout">
+        <aside class="card"><button class="ghost" id="ownerNew">+ New conversation</button><h3>History</h3><div id="ownerList"></div></aside>
+        <div class="card"><div id="ownerFeed" aria-live="polite"></div>
+          <form id="ownerForm" autocomplete="off"><label for="ownerText">Ask for a plan, analysis or draft</label>
+          <textarea id="ownerText" required maxlength="4000" rows="4" placeholder="What should I focus on next?" spellcheck="false"></textarea>
+          <p id="ownerState" role="status"></p><button class="btn" id="ownerAsk">Ask TRS Agent</button></form>
+          <p class="p" style="margin:14px 0 0">Replies wait for the existing worker. Use Check replies to refresh. No live research, voice, external messages or actions.</p>
+        </div>
+      </div>
+    </div>
     <!-- OVERVIEW -->
     <div class="page on" id="p-overview">
       <div class="phead">
@@ -1214,7 +1238,7 @@ function dirCard(x){
       '<span class="pill '+cls+'">'+esc(label)+'</span>'+
     '</div>'+
     '<div class="meta">'+
-      'Status: <b>'+esc(st)+'</b>'+
+      'Status: <b>'+esc(st==='paused'?'Standby':st)+'</b>'+
       (x.paused_at?'<br>Paused '+esc(ago(x.paused_at)):'')+
     '</div>'+
   '</div>';
@@ -1304,7 +1328,54 @@ $("loginForm").addEventListener("submit", async function(e){
   }
 });
 
+var ownerThread=null,ownerEpoch=0;
+function clearOwner(){
+  ownerEpoch++; ownerThread=null; $('ownerTab').style.display='none';
+  ['ownerList','ownerFeed','ownerState'].forEach(k=>$(k).replaceChildren());
+  $('ownerText').value=''; $('ownerAsk').disabled=true;
+  if($('p-owner').classList.contains('on')) document.querySelector('[data-p="overview"]').click();
+}
+async function ownerChat(thread=null,text=null,probe=false){
+  const epoch=++ownerEpoch,token=S.token;
+  if(!token)return;
+  $('ownerAsk').disabled=true;
+  if(!probe) $('ownerState').textContent=text?'Saving…':'Checking…';
+  try{
+    const {data}=await rest('rpc/trs_chat',{method:'POST',body:JSON.stringify({p_thread:thread,p_text:text})});
+    if(epoch!==ownerEpoch||token!==S.token)return;
+    if(!Array.isArray(data.threads))throw Error();
+    $('ownerTab').style.display=''; if(probe)return;
+    if(text||thread!==ownerThread)$('ownerText').value='';
+    ownerThread=data.selected;
+    $('ownerList').replaceChildren(); $('ownerFeed').replaceChildren();
+    for(const row of data.threads){
+      const b=document.createElement('button');b.className='ghost';b.textContent=row.title;b.title=row.title;
+      b.setAttribute('aria-current',String(row.thread===ownerThread));b.onclick=()=>ownerChat(row.thread);$('ownerList').append(b);
+    }
+    function bubble(title,value,ask){
+      const a=document.createElement('article'),label=document.createElement('strong');
+      label.textContent=title; if(ask)a.className='ask'; a.append(label,document.createTextNode(value));$('ownerFeed').append(a);
+    }
+    if(!data.history.length)bubble('Start a private conversation','Share a decision or paste the figures you want to compare.');
+    for(const h of data.history){
+      bubble((h.handoff?'Revenue handoff':'You')+' · '+new Date(h.created).toLocaleString(),h.question,true);
+      if(h.answer)bubble('TRS Agent',h.answer);
+      else if(!['queued','running'].includes(h.status))bubble('Reply unavailable','Check the worker and budget before asking again.');
+    }
+    const waiting=data.history.some(h=>['queued','running'].includes(h.status));
+    $('ownerState').textContent=waiting?'Waiting for a reply. Check again after the next worker run.':'';
+    $('ownerAsk').disabled=waiting; $('ownerFeed').scrollTop=$('ownerFeed').scrollHeight;
+  }catch(err){
+    if(epoch!==ownerEpoch)return;
+    if(probe||[401,403].includes(err.status)){clearOwner();return;}
+    $('ownerState').textContent='Could not confirm. Check history before trying again.';
+  }
+}
+$('ownerForm').onsubmit=e=>{e.preventDefault();const q=$('ownerText').value.trim();if(q&&!$('ownerAsk').disabled)ownerChat(ownerThread,q);};
+$('ownerNew').onclick=()=>{$('ownerText').value='';ownerChat();};
+$('ownerRefresh').onclick=()=>ownerChat(ownerThread);
 async function enterApp(){
+  clearOwner(); ownerChat(null,null,true);
   $("gate").style.display="none";
   $("app").classList.add("on");
   var email = (S.user && S.user.email) || "";
@@ -1315,7 +1386,7 @@ async function enterApp(){
 
 $("outBtn").addEventListener("click", function(){
   sessionStorage.removeItem("trs_tok");
-  S.token=null;
+  clearOwner(); S.token=null;
   $("app").classList.remove("on");
   $("gate").style.display="grid";
   $("pw").value="";
@@ -1339,6 +1410,7 @@ $("nav").addEventListener("click", function(e){
   Array.prototype.forEach.call(document.querySelectorAll(".page"),function(p){ p.classList.remove("on"); });
   $("p-"+id).classList.add("on");
   // Settings reads its own data, so it only loads when opened.
+  if(id === "owner") ownerChat(ownerThread);
   if(id === "settings"){ loadSettings(); }
   if(id === "pricing"){ loadPricing(); }
   if(id === "quotes"){ loadQuotes(); }
