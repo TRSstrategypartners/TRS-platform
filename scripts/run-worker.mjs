@@ -16,7 +16,7 @@ import { LiveDb } from '../runtime/live-db.mjs';
 import { GlobalGPTModel } from '../runtime/gateway.mjs';
 import { AgentRuntime, buildAdapters, creditsFor } from '../runtime/runtime.mjs';
 
-import {limits,privateJob} from '../runtime/private-draft.mjs';
+import {limits,privateJob,reason,probe} from '../runtime/private-draft.mjs';
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry');
 const loopIdx = args.indexOf('--loop');
@@ -28,12 +28,12 @@ const PROJECT_REF = process.env.SUPABASE_PROJECT_REF || 'bcdrcbtfjafygypegrwy';
 const {model:MODEL,cap:MAX_CREDITS,steps,tokens}=limits(process.env.TRS_MAX_CREDITS,process.env.TRS_MODEL);
 const WORKER_ID = `gh-${crypto.randomUUID()}`;
 
-if (!SUPABASE_TOKEN) { console.error('MISSING SUPABASE_ACCESS_TOKEN'); process.exit(2); }
+if (!SUPABASE_TOKEN && !args.includes('--check-private')) { console.error('MISSING SUPABASE_ACCESS_TOKEN'); process.exit(2); }
 // --dry only reads the queue, so it does not need the model key. Requiring it
 // here made the "Show the queue" step fail before it could report anything.
-if (!MODEL_KEY && !DRY) { console.error('MISSING GLOBALGPT_API_KEY'); process.exit(2); }
+if (!MODEL_KEY && !DRY && !args.includes('--check-private')) { console.error('MISSING GLOBALGPT_API_KEY'); process.exit(2); }
 
-const db = new LiveDb({ token: SUPABASE_TOKEN, projectRef: PROJECT_REF });
+const db = args.includes('--check-private') ? null : new LiveDb({ token: SUPABASE_TOKEN, projectRef: PROJECT_REF });
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -46,7 +46,7 @@ async function queueDepth() {
 async function runOne(job) {
   if(job.subject_table==='owner_turn') {
     try { await privateJob(job.job_id,WORKER_ID,MODEL_KEY); return 'done'; }
-    catch { await db.q(`select app.finish_agent_job($1,'failed',null,'DRAFT_UNAVAILABLE') where exists(select from public.agent_jobs where id=$1 and status='running' and claimed_by=$2)`,[job.job_id,WORKER_ID]); return 'failed'; }
+    catch (e) { console.error(reason(e)); await db.q(`select app.finish_agent_job($1,'failed',null,'DRAFT_UNAVAILABLE') where exists(select from public.agent_jobs where id=$1 and status='running' and claimed_by=$2)`,[job.job_id,WORKER_ID]); return 'failed'; }
   }
   // load the director
   const [inst] = await db.q(
@@ -133,6 +133,10 @@ async function runOne(job) {
 }
 
 (async () => {
+  if(args.includes('--check-private')) {
+    try {await probe();log('Private login and function access verified');return;}
+    catch(e){console.error(reason(e));process.exitCode=1;return;}
+  }
   const depth = await queueDepth();
   log(`queue depth: ${depth}`);
 
@@ -142,17 +146,17 @@ async function runOne(job) {
     process.exit(0);
   }
 
-  let ran = 0;
+  let ran = 0, failed=false;
   for (let i = 0; i < MAX_JOBS; i++) {
     const [job] = await db.q(`select * from app.claim_agent_job($1)`, [WORKER_ID]);
     if (!job?.job_id) { log('no claimable job (budget or pause)'); break; }
     const full = await db.q(
       `select j.*, j.id as job_id from public.agent_jobs j where j.id = $1`, [job.job_id]);
-    await runOne({ ...full[0], ...job, task: full[0].task });
+    if(await runOne({ ...full[0], ...job, task: full[0].task })==='failed') failed=true;
     ran++;
   }
   log(`finished: ${ran} job(s) run`);
-  process.exit(0);
+  process.exit(failed?1:0);
 })().catch((e) => {
   console.error('Worker unavailable'); process.exit(1);
 });
