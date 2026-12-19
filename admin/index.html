@@ -260,6 +260,12 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
   .acts .rj{background:transparent;color:#e08a8a;border-color:rgba(224,138,138,.35)}
   .acts .rj:hover{background:rgba(224,138,138,.12)}
   .acts button:disabled{opacity:.55;cursor:progress}
+#servicePanel{padding:18px;margin-bottom:18px;font-size:14px;overflow-wrap:anywhere}
+#servicePanel summary{color:#abcaff;cursor:pointer;font-weight:700}#servicePanel p{font-size:13px;color:#aebdd6;margin:10px 0;line-height:1.5}
+#servicePanel :is(input:not([type=checkbox]),textarea,select){width:100%;min-width:0;background:#090e1b;color:#e5edff;border:1px solid var(--line2);padding:10px;border-radius:8px;font:inherit}#servicePanel input[type=checkbox]{width:auto;display:inline}
+.svpick,.svmetrics{display:flex;gap:10px;margin:14px 0}.svpick button{white-space:nowrap}.svmetrics{flex-wrap:wrap}.svmetrics div{flex:1 1 110px;background:#151f33;padding:12px;border-radius:9px;color:#a8bad8;font-size:12px}.svmetrics b{display:block;font-size:18px;margin-top:5px;color:#eaf2ff}
+#svPricing{background:#151f33;padding:15px;border-radius:9px}.svinputs{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}.svinputs input{margin-top:6px}#svResult{line-height:1.6;margin-top:12px;font-weight:600}
+#svForm{display:grid;gap:11px;margin:16px 0;padding:14px;background:#101a29;border-left:3px solid #60dcbf;grid-template-columns:minmax(0,1fr)}#svForm strong{color:#87e7ce}#svDraft{margin-top:14px;white-space:normal;max-width:100%}
 #ownerLayout{display:grid;grid-template-columns: minmax(200px,26%) minmax(0,1fr);gap:18px;align-items:start}
 #ownerLayout .card{padding:20px;min-width:0}#ownerLayout h3{font-size:13px;margin:22px 0 10px}
 #ownerList{max-height:52vh;overflow:auto}#ownerList button{display:block;text-align:left;width:100%;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -333,6 +339,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
     <div class="page" id="p-owner">
       <div class="phead"><div><h2>TRS Agent</h2><div class="s">Private to you · TRS Receptionist · Planning and drafts only</div></div>
       <button class="ghost" id="ownerRefresh">Check replies</button></div>
+      <details class="card" id="servicePanel"><summary>Service engagements · TRS owner only</summary><p>Private tracking only. No invoices sent, payments taken or work dispatched.</p><div id="serviceBody"></div></details>
       <div id="ownerLayout">
         <aside class="card"><button class="ghost" id="ownerNew">+ New conversation</button><h3>History</h3><div id="ownerList"></div></aside>
         <div class="card"><div id="ownerFeed" aria-live="polite"></div>
@@ -1328,8 +1335,86 @@ $("loginForm").addEventListener("submit", async function(e){
   }
 });
 
+// Owner-only service register. No queue, chat submit, or payment calls.
+const serviceOffers={assessment:['Business Performance Assessment','$495 upfront · 3 recommendations and a 90-day plan'],implementation:['Business Systems Implementation','$1,950 · 50% deposit, balance on acceptance'],managed:['Managed Business Operations','$950 prepaid · 8 hours per month · one record per month']};
+const serviceUSD=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
+let serviceEpoch=0;
+function clearServices(){serviceEpoch++;$('serviceBody').replaceChildren();$('servicePanel').open=false;}
+$('servicePanel').ontoggle=()=>{if($('servicePanel').open)serviceLoad({op:'list'});else clearServices();};
+async function serviceLoad(p){
+ const epoch=++serviceEpoch,token=S.token,root=$('serviceBody');
+ if(!token||$('ownerTab').style.display==='none')return;
+ root.textContent='Checking private register…';
+ try{
+  const {data}=await rest('rpc/trs_services',{method:'POST',body:JSON.stringify({p})});
+  if(epoch!==serviceEpoch||token!==S.token)return;
+  serviceRender(data,data[0]);
+ }catch(e){
+  if(epoch!==serviceEpoch||token!==S.token)return;
+  if([401,403].includes(e.status)){clearOwner();return;}
+  root.textContent='Could not confirm. Reopen to check the record before retrying. Use unique invoice and receipt codes.';
+ }
+}
+// UI-only scenarios. Keep assumptions outside svForm and the service RPC.
+function servicePricing(r){
+ const box=$('svPricing'),actual=r.hours>0,managed=r.offer==='managed';
+ const fee={assessment:495,implementation:1950,managed:950}[r.offer];
+ const field=(id,title,min,max)=>`<label>${title}<input id="${id}" type="number" min="${min}" max="${max}" step="0.01" placeholder="Unknown" autocomplete="off"></label>`;
+ box.innerHTML=`<b>${actual?'Delivery review · recorded hours and costs':'Pricing check · estimated work'} · ${serviceUSD(fee)} full fee</b>
+ <p>Illustrative only. Assumes full collection. Changes are not saved and never block approval.</p>
+ <div class="svinputs">${field('svRate','Loaded labor ($/hr)',0.01,999999)}${actual?'':field('svCosts','Nonlabor estimate ($)',0,9999999)+field('svHours','Estimated hours',0.01,99999)}${field('svFloor','Minimum margin (%)',0,100)}</div>
+ <div id="svResult" role="status"></div>`;
+ const result=$('svResult');
+ function update(){
+  const inputs=[...box.querySelectorAll('input')];
+  if(inputs.some(i=>!i.validity.valid||!Number.isFinite(i.valueAsNumber))){result.textContent='Enter valid figures to check contribution and maximum hours. Blank means unknown.';result.style.color='';return;}
+  // Cents, hundredths of an hour and basis points. Compare before display rounding.
+  const units=n=>Math.round(n*100),rate=units($('svRate').value),floor=units($('svFloor').value);
+  const hours=units(actual?r.hours:$('svHours').value),cost=units(actual?r.costs:$('svCosts').value);
+  const labor=rate*hours/10000,contribution=fee-cost/100-labor;
+  const budget=fee*(10000-floor)-cost*100;
+  const limit=Math.min(managed?800:Infinity,Math.floor(budget/rate));
+  const below=rate*hours>budget,over=managed&&hours>800;
+  const status=below?'Below floor — review scope or price.':'Meets illustrative floor.';
+  result.style.color=below||over?'#ffc17a':'#87e7ce';
+  result.textContent=`Labor ${serviceUSD(labor)} · Contribution after labor ${serviceUSD(contribution)} (${(100*contribution/fee).toFixed(1)}%) · Max hours: ${limit<0?'floor impossible even before labor':(limit/100).toFixed(2)}${managed?' (8 h cap)':''} · ${status}${over?' Above managed hours cap.':''}`;
+ }
+ box.oninput=update;update();
+}
+function serviceRender(rows,r){
+ const root=$('serviceBody'),due=r?r.invoiced-r.collected:0;
+ const steps={enquiry:['scope','Revenue','Define the workflow, deliverables and exclusions'],scoped:['approve','Revenue','Approve scope and price · record customer agreement reference'],approved:['invoice','Revenue','Record issued invoice code'],unpaid:['confirm','Revenue','Record cleared payment reference'],funded:['before','Operations','Record baseline metric, date and source'], 'in delivery':['deliver','Operations','Record deliverables and evidence reference'],delivered:['after','Operations','Record comparable after metric, date and source'],documented:['accept','Operations','Record customer acceptance reference'],accepted:['invoice','Revenue','Record issued balance invoice code'],'balance due':['confirm','Revenue','Record cleared balance reference'],completed:['','Operations','Review outcome, margin and lessons with Revenue']};
+ const [op,team,next]=r?steps[r.stage]:['new','Revenue','Enter an enquiry alias and one workflow'];
+ const amount=op==='invoice'?({implementation:975,assessment:495,managed:950})[r.offer]:due;
+ const usd=serviceUSD, net=r?r.collected-r.costs:0;
+ const metrics=r?{'Invoiced':usd(r.invoiced),'Collected':usd(r.collected),'Open':usd(due),'Nonlabor costs':r.hours?usd(r.costs):'—','Actual hours':r.hours||'—','Cash before labor':r.hours?usd(net):'—'}:{};
+ root.innerHTML=`<div class="svpick"><select aria-label="Engagement" id="svPick">${rows.map((x,i)=>`<option value="${i}" ${x===r?'selected':''}>${esc(x.label)} · ${esc(x.stage)}</option>`).join('')}<option value="" ${r?'':'selected'}>+ New enquiry</option></select><button class="ghost" id="svNew">+ Enquiry</button></div>
+ ${r?`<strong>${esc(serviceOffers[r.offer][0])}</strong> · ${esc(r.stage.toUpperCase())}<p>${serviceOffers[r.offer][1]} · One workflow</p>
+ <div class="svmetrics">${Object.entries(metrics).map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>
+ <p>Cash before labor = collected less recorded nonlabor costs. ${r.hours?'':'Costs and hours pending delivery.'}${r.offer==='managed'&&r.hours>8?' Over 8 hours — review scope. No automatic charges.':''}</p>`:''}
+ ${r?'<section id="svPricing"></section>':''}
+ <form id="svForm" autocomplete="off"><strong>${team} · ${next}${amount?' · '+usd(amount):''}</strong>
+ ${!r?`<label>Proposed offer · one workflow<select name="offer">${Object.entries(serviceOffers).map(([k,[name,terms]])=>`<option value="${k}">${name} · ${terms}</option>`).join('')}</select></label><p id="svTerms"></p>`:''}
+ ${op?`<input aria-label="Record detail" required name="note" minlength="2" maxlength="${amount?80:500}" ${amount?'pattern="[a-zA-Z0-9._/\\-]+"':''} placeholder="${amount?'External code only · no bank details':'Private note or evidence reference'}">
+ ${op==='deliver'?'<label>Actual hours<input type="number" name="hours" min="0.01" step="0.01" required></label><label>Nonlabor costs ($)<input type="number" name="costs" min="0" step="0.01" required></label>':''}
+ <label><input type="checkbox" required name="reviewed"> ${op==='confirm'?'I verified the full amount cleared externally.':op==='approve'?'I approve this scope and price and verified customer agreement.':'I reviewed this step and its evidence.'}</label>
+ <button class="btn">Save ${op==='confirm'?'payment record':op==='new'?'enquiry':op==='approve'?'approval':'step'} only</button>`:''}</form>
+ ${r?`<details><summary>Evidence & decisions · ${r.history.length}</summary>${r.history.map(h=>`<p><b>${esc(h.step)} ${h.amount?usd(h.amount):''}</b> · ${esc(h.at.slice(0,10))} — ${esc(h.note)}</p>`).join('')}</details><button class="ghost" id="svDraft">Prepare redacted TRS Agent draft</button><div id="svReview"></div>`:''}`;
+ $('svPick').onchange=e=>serviceRender(rows,rows[e.target.value]);$('svNew').onclick=()=>serviceRender(rows);
+ if(r)servicePricing(r);
+ const form=$('svForm');
+ if(!r){const menu=form.elements.offer;menu.onchange=()=>$('svTerms').textContent=serviceOffers[menu.value][1];menu.onchange();}
+ form.onsubmit=e=>{e.preventDefault();if(!op)return;const fields=Object.fromEntries(new FormData(form));serviceLoad({...fields,op,id:r?.id,revision:r?.revision,reviewed:!!fields.reviewed,amount,settled:op==='confirm'&&!!fields.reviewed});};
+ if(r)$('svDraft').onclick=()=>{
+  const text=['Private strategy review | draft only. No tools, outreach or execution.',JSON.stringify({offer:r.offer,stage:r.stage,usdInvoiced:r.invoiced,usdCollected:r.collected,usdNonlaborCosts:r.hours?r.costs:null,hours:r.hours||null,cashBeforeLaborUSD:r.hours?net:null,baselineRecorded:r.history.some(h=>h.step==='before'),afterRecorded:r.history.some(h=>h.step==='after')}),`Current checkpoint: ${team} — ${next}.`,'Separate facts from assumptions. Identify the biggest constraint and missing proof. Give one next action each for Revenue and Operations, expected impact, measure, stop rule and owner approval needed. Do not infer improvement from evidence flags.'].join('\n');
+  $('svReview').innerHTML='<p>Review, then paste into a new TRS Agent conversation if desired. Nothing sent.</p><textarea aria-label="Review draft" readonly rows="7"></textarea>';
+  const box=$('svReview').querySelector('textarea');box.value=text;box.select();
+ };
+}
+
 var ownerThread=null,ownerEpoch=0;
 function clearOwner(){
+  clearServices();
   ownerEpoch++; ownerThread=null; $('ownerTab').style.display='none';
   ['ownerList','ownerFeed','ownerState'].forEach(k=>$(k).replaceChildren());
   $('ownerText').value=''; $('ownerAsk').disabled=true;
