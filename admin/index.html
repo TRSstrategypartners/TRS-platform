@@ -1381,6 +1381,38 @@ function servicePricing(r){
  }
  box.oninput=update;update();
 }
+function serviceSandbox(r){
+ const box=$('svSandbox'),token=S.token,epoch=serviceEpoch;
+ const cases={assessment:[['assessment','Assessment',49500]],implementation:[['deposit','Implementation deposit',97500],['balance','Implementation balance',97500]],managed:[['monthly','Monthly invoice simulation',95000]]}[r.offer];
+ box.innerHTML=`<strong>Stripe sandbox · owner review only</strong>
+ <p>Proposed test cases, independent of the current stage. No subscription, revenue or settlement changes.</p>
+ <label>Test case<select id="svCase">${cases.length>1?'<option value="">Choose deposit or balance</option>':''}${cases.map(([kind,label,cents])=>`<option value="${kind}">${label} · ${serviceUSD(cents/100)}</option>`).join('')}</select></label>
+ <label><input type="checkbox" id="svChecked"> I reviewed the configured test invoice and customer for this case.</label>
+ <button type="button" class="ghost" id="svVerify">Check sandbox invoice</button><p role="status" id="svVerdict"></p>`;
+ const menu=$('svCase'),review=$('svChecked'),button=$('svVerify'),out=$('svVerdict');
+ let serial=0;
+ function reset(){serial++;review.checked=false;review.disabled=!menu.value;button.disabled=true;out.textContent='';}
+ menu.onchange=reset;reset();
+ review.onchange=()=>{button.disabled=!review.checked||!menu.value;};
+ button.onclick=async()=>{
+  if(!review.checked||!menu.value||button.disabled||!token||token!==S.token||epoch!==serviceEpoch)return;
+  const [kind,label,cents]=cases.find(c=>c[0]===menu.value),n=++serial;
+  button.disabled=review.disabled=true;out.textContent='Checking sandbox…';
+  let message='Unavailable — no match verified.';
+  try{
+   const response=await fetch(SUPABASE_URL+'/functions/v1/trs-sandbox',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+    headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({id:r.id,revision:r.revision,kind,reviewed:true})});
+   if(response.ok){const data=await response.json();
+    if(data.kind===kind&&data.cents===cents){
+     if(data.result==='match')message='Match for owner review only. Not proof of real payment.';
+     if(data.result==='review')message='Manual review needed — no match verified.';
+    }
+   }
+  }catch{}
+  if(!box.isConnected||epoch!==serviceEpoch||token!==S.token||serial!==n)return;
+  reset();out.textContent=`Sandbox · ${label} · ${serviceUSD(cents/100)} — ${message}`;
+ };
+}
 function serviceRender(rows,r){
  const root=$('serviceBody'),due=r?r.invoiced-r.collected:0;
  const steps={enquiry:['scope','Revenue','Define the workflow, deliverables and exclusions'],scoped:['approve','Revenue','Approve scope and price · record customer agreement reference'],approved:['invoice','Revenue','Record issued invoice code'],unpaid:['confirm','Revenue','Record cleared payment reference'],funded:['before','Operations','Record baseline metric, date and source'], 'in delivery':['deliver','Operations','Record deliverables and evidence reference'],delivered:['after','Operations','Record comparable after metric, date and source'],documented:['accept','Operations','Record customer acceptance reference'],accepted:['invoice','Revenue','Record issued balance invoice code'],'balance due':['confirm','Revenue','Record cleared balance reference'],completed:['','Operations','Review outcome, margin and lessons with Revenue']};
@@ -1393,6 +1425,7 @@ function serviceRender(rows,r){
  <div class="svmetrics">${Object.entries(metrics).map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>
  <p>Cash before labor = collected less recorded nonlabor costs. ${r.hours?'':'Costs and hours pending delivery.'}${r.offer==='managed'&&r.hours>8?' Over 8 hours — review scope. No automatic charges.':''}</p>`:''}
  ${r?'<section id="svPricing"></section>':''}
+ ${r?'<section class="card" id="svSandbox"></section>':''}
  <form id="svForm" autocomplete="off"><strong>${team} · ${next}${amount?' · '+usd(amount):''}</strong>
  ${!r?`<label>Proposed offer · one workflow<select name="offer">${Object.entries(serviceOffers).map(([k,[name,terms]])=>`<option value="${k}">${name} · ${terms}</option>`).join('')}</select></label><p id="svTerms"></p>`:''}
  ${op?`<input aria-label="Record detail" required name="note" minlength="2" maxlength="${amount?80:500}" ${amount?'pattern="[a-zA-Z0-9._/\\-]+"':''} placeholder="${amount?'External code only · no bank details':'Private note or evidence reference'}">
@@ -1401,7 +1434,7 @@ function serviceRender(rows,r){
  <button class="btn">Save ${op==='confirm'?'payment record':op==='new'?'enquiry':op==='approve'?'approval':'step'} only</button>`:''}</form>
  ${r?`<details><summary>Evidence & decisions · ${r.history.length}</summary>${r.history.map(h=>`<p><b>${esc(h.step)} ${h.amount?usd(h.amount):''}</b> · ${esc(h.at.slice(0,10))} — ${esc(h.note)}</p>`).join('')}</details><button class="ghost" id="svDraft">Prepare redacted TRS Agent draft</button><div id="svReview"></div>`:''}`;
  $('svPick').onchange=e=>serviceRender(rows,rows[e.target.value]);$('svNew').onclick=()=>serviceRender(rows);
- if(r)servicePricing(r);
+ if(r){servicePricing(r);serviceSandbox(r);}
  const form=$('svForm');
  if(!r){const menu=form.elements.offer;menu.onchange=()=>$('svTerms').textContent=serviceOffers[menu.value][1];menu.onchange();}
  form.onsubmit=e=>{e.preventDefault();if(!op)return;const fields=Object.fromEntries(new FormData(form));serviceLoad({...fields,op,id:r?.id,revision:r?.revision,reviewed:!!fields.reviewed,amount,settled:op==='confirm'&&!!fields.reviewed});};
