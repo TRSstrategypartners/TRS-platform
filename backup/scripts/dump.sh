@@ -3,16 +3,16 @@
 # TRS — dump the database to plain, inspectable SQL files
 # ============================================================================
 # Usage:  DB_URL='postgresql://...' bash backup/scripts/dump.sh
-# Output: backup/out/schema.sql, backup/out/data.sql, backup/out/manifest.txt
+# Restricted staging: schema.sql, data.sql, manifest.txt and optional services.sql
 #
 # Design notes:
 #   * Plain SQL, not a binary custom dump — a backup you cannot read is a
 #     backup you cannot trust. Anyone can open these files and check them.
-#   * Only public and app data; private definitions only. Supabase owns auth/storage; dumping those
-#     produces a file that cannot be restored anywhere except the same project.
-#   * The connection string is never echoed. It appears only in the manifest
-#     as a redacted host, so a leaked log cannot leak the password.
-# ============================================================================
+#   * Public/app data except notification secrets; private definitions and
+#     only the optional 028 register. Keep SQL and manifest off the console.
+set +x
+umask 077
+trap 'echo "Backup failed; database diagnostics withheld." >&2' ERR
 set -euo pipefail
 
 # ── use PostgreSQL 17 tools, not the 16 that Ubuntu ships ───────────────────
@@ -43,21 +43,41 @@ rm -f "$OUT"/*.sql "$OUT"/manifest.txt
 echo "== pg_dump version =="
 pg_dump --version
 
+# Check the pair against the same schema dump used for recovery.
+quiet_dump() { command pg_dump "$@" >/dev/null 2>&1; }
 echo "== schema =="
-pg_dump "$DB_URL" \
+quiet_dump "$DB_URL" \
   --schema-only \
   --schema=public --schema=app --schema=trs_private \
   --no-owner --no-privileges --no-comments \
   --file="$OUT/schema.sql"
 
 echo "== data =="
-pg_dump "$DB_URL" \
+quiet_dump "$DB_URL" \
   --exclude-table-data=public.notification_secrets \
   --data-only \
   --schema=public --schema=app \
   --no-owner --no-privileges \
   --column-inserts --rows-per-insert=500 \
   --file="$OUT/data.sql"
+
+files=(schema.sql data.sql)
+mode=$(psql -XqAt -v ON_ERROR_STOP=1 "$DB_URL" -c "
+ select case when count(*)=0 then 'absent'
+             when count(*)=2 and bool_and(c.relkind='r' and not c.relispartition) then 'pair'
+             else 'invalid' end
+ from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace
+ where n.nspname='trs_private' and c.relname in ('services','service_refs');" 2>/dev/null)
+case "$mode" in
+  absent) ! grep -Eq '^CREATE TABLE trs_private\.(services|service_refs) ' "$OUT/schema.sql" || exit 1 ;;
+  pair)
+    for name in services service_refs; do
+      grep -Fqx "CREATE TABLE trs_private.$name (" "$OUT/schema.sql"
+    done
+    psql -XqAt -v ON_ERROR_STOP=1 "$DB_URL" -f backup/sql/services.sql > "$OUT/services.sql" 2>/dev/null
+    files+=(services.sql) ;;
+  *) echo 'Invalid register schema; backup stopped.'; exit 1 ;;
+esac
 
 # ---- manifest: what was captured, provable after the fact -------------------
 {
@@ -66,16 +86,18 @@ pg_dump "$DB_URL" \
   echo "source: withheld"
   echo "pg_dump: $(pg_dump --version | head -1)"
   echo ""
+  echo "register: $mode"
   echo "sizes_bytes:"
   echo "  schema.sql: $(wc -c < "$OUT/schema.sql")"
   echo "  data.sql:   $(wc -c < "$OUT/data.sql")"
+  if [[ $mode == pair ]]; then echo "  services.sql: $(wc -c < "$OUT/services.sql")"; fi
   echo ""
   echo "sha256:"
-  ( cd "$OUT" && sha256sum schema.sql data.sql | sed 's/^/  /' )
+  ( cd "$OUT" && sha256sum "${files[@]}" | sed 's/^/  /' )
   echo ""
   echo "row_counts:"
   # one query, so the counts are a consistent snapshot of each other
-  psql "$DB_URL" -At -F'|' -c "
+  psql -X -v ON_ERROR_STOP=1 "$DB_URL" 2>/dev/null -At -F'|' -c "
     select table_name, (xpath('/row/n/text()',
              query_to_xml(format('select count(*) as n from public.%I', table_name),
                           false, true, '')))[1]::text
@@ -84,7 +106,4 @@ pg_dump "$DB_URL" \
     order by table_name;" | sed 's/^/  /'
 } > "$OUT/manifest.txt"
 
-echo "== wrote =="
-ls -lh "$OUT"
-echo
-cat "$OUT/manifest.txt"
+echo "Dump written."

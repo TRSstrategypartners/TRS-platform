@@ -56,6 +56,17 @@ echo "== data file is valid SQL, not truncated =="
 tail -c 200 "$OUT/data.sql" | grep -qi "postgresql database dump complete"; check "data.sql ends with the completion marker" $?
 
 echo
+if grep -Eq '^CREATE TABLE trs_private\.(services|service_refs) ' "$OUT/schema.sql" || [[ -e "$OUT/services.sql" ]] || grep -Fxq 'register: pair' "$OUT/manifest.txt"; then
+  grep -Fxq 'register: pair' "$OUT/manifest.txt"
+  for name in services service_refs; do
+    grep -Fqx "CREATE TABLE trs_private.$name (" "$OUT/schema.sql"
+  done
+  tail -n 1 "$OUT/services.sql" | grep -Fxq -- '-- TRS 028 complete'
+  (cd "$OUT" && sha256sum schema.sql data.sql services.sql | while read -r hash file; do
+    grep -Fxq "  $hash  $file" manifest.txt || exit 1
+  done)
+fi
+
 if [ "$fail" -ne 0 ]; then
   echo "VERIFY FAILED — do not trust this backup."
   exit 1

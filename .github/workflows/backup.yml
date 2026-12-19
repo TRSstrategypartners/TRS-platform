@@ -93,10 +93,17 @@ jobs:
       - name: Encrypt for the offline recovery key only
         run: |
           set -euo pipefail
-          tar -C backup/out -czf - schema.sql data.sql manifest.txt | openssl cms -encrypt -binary -aes-256-gcm -stream -outform DER -out "$RUNNER_TEMP/trs.cms" "$RUNNER_TEMP/recovery.pem"
+          umask 077
+          files=(schema.sql data.sql manifest.txt)
+          if grep -Fxq 'register: pair' backup/out/manifest.txt; then files+=(services.sql); fi
+          tar -C backup/out -czf - "${files[@]}" | openssl cms -encrypt -binary -aes-256-gcm -stream -outform DER -out "$RUNNER_TEMP/trs.cms" "$RUNNER_TEMP/recovery.pem"
       - uses: actions/upload-artifact@v4
         with:
           name: trs-encrypted-${{ github.run_number }}
           path: ${{ runner.temp }}/trs.cms
           retention-days: 90
           if-no-files-found: error
+
+      - name: Remove plaintext staging files
+        if: always()
+        run: rm -f backup/out/{schema.sql,data.sql,services.sql,manifest.txt}
